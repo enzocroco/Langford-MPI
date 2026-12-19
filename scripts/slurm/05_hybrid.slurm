@@ -4,7 +4,7 @@
 #SBATCH --partition=short
 #SBATCH --exclusive
 #SBATCH --mem=32G
-#SBATCH --time=03:00:00
+#SBATCH --time=04:00:00
 #SBATCH --output=results/logs/%x_%j.out
 # Submit once per node count: sbatch --nodes=N 05_hybrid.slurm. The
 # rank/thread split is chosen per run by srun inside the campaign.
