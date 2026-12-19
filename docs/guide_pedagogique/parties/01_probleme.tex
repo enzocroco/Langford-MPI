@@ -1,0 +1,83 @@
+\section{Le problème de Langford}
+
+\subsection{L'énoncé, avec des cubes}
+
+\begin{intuition}
+On a deux cubes rouges, deux bleus, deux verts. On veut les aligner pour qu'il
+y ait un cube entre les deux rouges, deux cubes entre les deux bleus, trois
+entre les deux verts. C'est exactement l'observation de Langford en 1958 en
+regardant son fils jouer~\cite{knuth4a}.
+\end{intuition}
+
+Avec des nombres : rouge = 1, bleu = 2, vert = 3. Une solution est
+\texttt{2 3 1 2 1 3}. Vérifions-la case par case (positions numérotées de 0
+à 5) :
+\begin{center}
+\begin{tabular}{lccl}
+\toprule
+valeur & positions & écart & éléments entre les deux \\
+\midrule
+1 & 2 et 4 & 2 & un seul (position 3) \\
+2 & 0 et 3 & 3 & deux (positions 1, 2) \\
+3 & 1 et 5 & 4 & trois (positions 2, 3, 4) \\
+\bottomrule
+\end{tabular}
+\end{center}
+La règle à retenir : \textbf{la valeur $k$ occupe les positions $p$ et
+$p+k+1$}. Le « $+1$ » vient de ce qu'il y a $k$ éléments \emph{entre} les deux,
+donc un écart de $k+1$ entre les indices.
+
+\subsection{Pourquoi seulement certains $n$ ?}
+
+\begin{intuition}
+Il y a un argument de parité : on additionne toutes les positions de deux
+façons, et l'une des deux sommes doit être paire. Ça ne marche que si $n$ est
+« du bon type » modulo 4.
+\end{intuition}
+
+Calcul en détail pour être capable de le refaire au tableau :
+\begin{enumerate}
+  \item Les $2n$ positions $0,1,\dots,2n-1$ sont toutes occupées. Leur somme
+    vaut $0+1+\dots+(2n-1) = \frac{(2n-1)\,2n}{2} = n(2n-1)$.
+  \item La valeur $k$ occupe $p_k$ et $p_k+k+1$ ; sa contribution est
+    $2p_k+k+1$. En sommant sur $k$ :
+    $2\sum p_k + \sum (k+1) = 2\sum p_k + \frac{n(n+1)}{2} + n$.
+  \item On égale : $2\sum p_k = n(2n-1) - \frac{n(n+3)}{2} = \frac{n(3n-5)}{2}$.
+  \item À gauche, c'est un nombre pair. Donc $\frac{n(3n-5)}{2}$ est pair,
+    c'est-à-dire $n(3n-5)$ divisible par 4.
+  \item On teste les 4 restes : $n=4m$ → oui ; $n=4m+1$ → $n(3n-5)\equiv 1\times 2$ → non ;
+    $n=4m+2$ → $2\times 1$ → non ; $n=4m+3$ → $3\times 4$ → oui.
+\end{enumerate}
+Conclusion : il faut $n\equiv 0$ ou $3 \pmod 4$. Que cette condition suffise
+(qu'il existe toujours une solution) a été démontré par Davies en 1959 par une
+construction explicite~\cite{davies1959} : je n'ai pas à refaire cette
+partie, mais je dois savoir qu'elle existe.
+
+\begin{retenir}
+$n=3,4,7,8,11,12,15,16,19,20,\dots$ ont des solutions ; $n=5,6,9,10,\dots$
+n'en ont aucune. Le programme le vérifie sans calcul (\code{exists(n)}) et les
+tests vérifient aussi, par énumération complète, que les solveurs trouvent 0
+pour $n=5,6,9,10$.
+\end{retenir}
+
+\subsection{Le miroir}
+
+Lire une solution à l'envers donne une autre solution : \texttt{2 3 1 2 1 3}
+devient \texttt{3 1 2 1 3 2}. Par convention, on compte \textbf{une seule
+fois} chaque paire (solution, miroir) : c'est la suite OEIS A014552.
+
+Une solution peut-elle être son propre miroir (un palindrome) ? Non : il
+faudrait que chaque paire soit centrée au milieu, $p_k + (p_k+k+1) = 2n-1$,
+soit $2p_k = 2n-2-k$. Pour $k=1$, le membre de droite est impair : impossible.
+Donc les solutions vont toujours par paires distinctes, et compter toutes les
+solutions puis diviser par 2 est correct.
+
+\subsection{Ce qu'on calcule vraiment}
+
+\begin{attention}
+Trouver UNE solution est facile. Le projet consiste à les COMPTER TOUTES. Le
+nombre explose : 26 pour $n=7$, \num{39809640} pour $n=15$,
+\num{2636337861200} pour $n=20$. Si le jury demande « pourquoi c'est dur ? »,
+la réponse est : aucune formule n'est connue, et énumérer coûte au moins le
+nombre de solutions.
+\end{attention}

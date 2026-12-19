@@ -1,0 +1,107 @@
+\section{Le backtracking, pas à pas}
+
+\subsection{L'idée}
+
+\begin{intuition}
+C'est la méthode du labyrinthe : on avance en faisant un choix à chaque
+carrefour ; quand on tombe sur un cul-de-sac, on revient au dernier carrefour
+et on essaie le chemin suivant. On ne revient jamais deux fois au même endroit
+avec les mêmes choix, et on finit par avoir tout exploré.
+\end{intuition}
+
+Pour Langford, un « choix » est la position d'une valeur. Un « cul-de-sac »
+est une valeur qui ne trouve plus aucune place. Une « sortie » est un plateau
+rempli : on compte 1. L'ensemble des choix forme un \emph{arbre de recherche}
+dont chaque nœud est un plateau partiellement rempli.
+
+\subsection{Exemple complet pour $n=3$}
+
+On place les valeurs dans l'ordre $3,2,1$ (la plus grande d'abord, voir plus
+bas). La valeur $k$ peut commencer en $p$ si $p+k+1\le 5$, donc
+$p\le 4-k$.
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+      every node/.style={font=\ttfamily\small,draw=chpsNavy,rounded corners=2pt,inner sep=2pt},
+      dead/.style={draw=chpsRed,text=chpsRed},
+      sol/.style={draw=chpsGreen,fill=chpsGreen!12,very thick},
+      level 1/.style={sibling distance=6.4cm},
+      level 2/.style={sibling distance=2.4cm},
+      level 3/.style={sibling distance=2.2cm},
+      level distance=1.25cm, edge from parent/.style={draw=chpsInkSoft,-{Stealth}}]
+    \node {. . . . . .}
+      child {node {3 . . . 3 .}
+        child {node[dead] {p=1 : case 4 prise}}
+        child {node {3 . 2 . 3 2}
+          child {node[sol] {3 1 2 1 3 2}}
+          child {node[dead] {p=3 : case 5 prise}}}
+        edge from parent node[draw=none,left,font=\scriptsize\rmfamily] {3 en $p=0$}}
+      child {node {. 3 . . . 3}
+        child {node {2 3 . 2 . 3}
+          child {node[sol] {2 3 1 2 1 3}}}
+        child {node[dead] {p=2 : case 5 prise}}
+        edge from parent node[draw=none,right,font=\scriptsize\rmfamily] {3 en $p=1$}};
+  \end{tikzpicture}
+  \caption{Arbre de recherche complet pour $n=3$ (les impasses sont en rouge ; les
+    choix déjà bloqués dès la première case, comme 2 en $p=0$ quand la case 0 est prise, ne sont pas dessinés).}
+  \label{fig-arbre3}
+\end{figure}
+
+On trouve 2 solutions, qui sont miroirs l'une de l'autre : $\Lang{3}=1$.
+Remarquez que la branche de droite est l'image miroir de celle de gauche : la
+symétrie permet de n'explorer que la gauche et de multiplier par 2.
+
+\subsection{Pourquoi placer la plus grande valeur d'abord ?}
+
+\begin{intuition}
+Dans un sudoku, on remplit d'abord la case qui a le moins de possibilités :
+on se trompe moins et on découvre plus tôt qu'on s'est trompé.
+\end{intuition}
+
+La valeur $n$ a $n-1$ positions possibles, la valeur 1 en a $2n-2$. Si l'on
+commence par 1 (version v0), la racine a $2n-2$ enfants, puis chacun beaucoup
+d'enfants, et les conflits n'apparaissent qu'en bas de l'arbre, quand les
+grandes valeurs ne trouvent plus de place. En commençant par $n$ (version v1),
+les premiers niveaux sont étroits et les conflits apparaissent tôt. Mesuré
+pour $n=12$ : v0 visite \num{58481651} nœuds, v1 seulement \num{12010074},
+pour exactement les mêmes solutions.
+
+\subsection{La symétrie dans le code}
+
+La valeur $n$ commence entre $0$ et $n-2$. Le miroir envoie $p$ sur $n-2-p$.
+On ne garde que $p\le \lfloor (n-2)/2 \rfloor$ (la moitié gauche) :
+\begin{itemize}
+  \item si $n$ est impair (ex. $n=7$ : $p\in[0,5]$, miroir $p\leftrightarrow 5-p$),
+    aucune position n'est son propre miroir ; on garde $p\in\{0,1,2\}$ et
+    chaque solution trouvée compte pour 2 (elle + son miroir non exploré) ;
+  \item si $n$ est pair (ex. $n=8$ : $p\in[0,6]$, miroir $p\leftrightarrow 6-p$),
+    la position $p=3$ est son propre miroir ; les solutions avec $n$ en $p=3$
+    sont trouvées \emph{avec} leur miroir, elles comptent pour 1.
+\end{itemize}
+Le code calcule donc $2\Lang{n}$ avec des poids entiers 2 ou 1, puis divise
+par 2 à la fin. C'est le champ \code{weight} des tâches.
+
+\begin{retenir}
+Trois idées font le backtracking efficace : (1) placer d'abord les valeurs
+les plus contraintes, (2) ne pas explorer les solutions miroirs, (3) rendre
+chaque nœud le moins cher possible (masques de bits, \cref{sec-bits}).
+Les deux premières réduisent le \emph{nombre} de nœuds, la troisième le
+\emph{coût} de chaque nœud.
+\end{retenir}
+
+\subsection{Pourquoi la version « par position » (v4) est plus lente}
+
+Idée de v4 : remplir toujours la case libre la plus à gauche. C'est séduisant
+(on ne laisse jamais de trou) et c'est une méthode classique pour d'autres
+problèmes de pavage. Mais au départ, la case 0 peut recevoir n'importe quelle
+valeur : la racine a $n$ enfants, les niveaux suivants aussi. v3 au contraire
+commence par des niveaux étroits. Mesuré : v4 visite environ 17\,\% de nœuds
+de plus que v3 à $n=12$ et met 65\,\% de temps en plus à $n=15$ (28,2~s contre 17,1~s).
+
+\begin{attention}
+Question probable : « pourquoi avoir gardé une version plus lente ? »
+Réponse : parce que c'est un résultat. J'avais une hypothèse (v4 réduit
+l'arbre), je l'ai testée, elle était fausse, et je sais expliquer pourquoi.
+Supprimer la version cacherait ce raisonnement.
+\end{attention}

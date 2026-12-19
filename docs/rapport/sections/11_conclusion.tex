@@ -1,0 +1,30 @@
+\section{Conclusion}
+\label{sec-conclusion}
+
+Ce projet a abordé le dénombrement des suites de Langford sous deux angles
+complémentaires. Côté séquentiel, le gain principal vient de l'algorithme :
+l'ordre des décisions et la symétrie réduisent l'arbre, le codage du plateau
+sur 64 bits réduit le coût de chaque nœud, et ensemble ils rendent le
+backtracking environ \valSpeedupVThreeNOneTwo{} fois plus rapide que la version
+naïve à $n=12$. Une variante attendue meilleure s'est révélée plus lente ;
+la mesure a permis de comprendre pourquoi. Pour les grands ordres, la méthode
+algébrique de Godfrey l'emporte, parce que son coût croît comme $4^n$ alors
+que celui du backtracking suit le nombre de solutions.
+
+Côté parallèle, la stratégie dépend de la régularité de la charge. Le
+backtracking produit des tâches de tailles imprévisibles. Les mesures montrent
+que la granularité est le premier levier : avec 7 tâches pour 8 threads, aucune
+stratégie n'équilibre la charge ; avec une centaine de tâches par thread, une
+simple distribution cyclique est presque équilibrée, et le compteur atomique
+MPI-3, parfaitement équilibré, perd même 7 à 11\,\% à cause de son coût par
+tâche. L'équilibrage dynamique devient nécessaire quand les tâches par
+travailleur se raréfient, ce qui sera le cas sur des centaines de cœurs.
+La méthode de Godfrey se découpe en morceaux de coût égal et se contente d'une
+distribution statique, avec une seule réduction finale.
+
+Les mesures présentées sont réelles, répétées et vérifiées, mais elles
+proviennent d'un poste à huit cœurs hétérogènes : elles établissent les
+tendances, pas les performances à grande échelle. La chaîne expérimentale
+ROMEO est prête ; son exécution permettra de mesurer le passage à plusieurs
+nœuds, l'intérêt réel de l'hybride et de calculer $\Lang{23}$ et $\Lang{24}$
+en quelques dizaines de minutes.

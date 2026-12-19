@@ -1,0 +1,85 @@
+\section{SLURM et ROMEO}
+
+\subsection{Pourquoi un ordonnanceur ?}
+
+\begin{intuition}
+Un supercalculateur est partagé par des centaines d'utilisateurs. On ne lance
+pas un programme directement : on dépose une demande (« 2 nœuds pendant 3
+heures »), SLURM la met en file d'attente, et la lance quand les ressources sont
+libres. Les serveurs de connexion ne servent qu'à éditer, compiler de petites
+choses et soumettre.
+\end{intuition}
+
+\subsection{Les commandes à connaître}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+\code{sbatch job.slurm} & soumet un script ; renvoie un numéro de job \\
+\code{squeue -u \$USER} & mes jobs : en attente (PD), en cours (R) \\
+\code{scancel <id>} & annule un job \\
+\code{sacct -j <id>} & bilan d'un job terminé (durée, état, code de sortie) \\
+\code{srun} & lance les tâches d'un job (les processus MPI) sur les cœurs alloués \\
+\code{salloc} & réserve des ressources en interactif \\
+\code{sinfo} & état des partitions et des nœuds \\
+\code{sacctmgr show Association where user=\$USER} & mes limites (jobs, cœurs) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Un script de job commenté}
+
+\begin{lstlisting}[style=chpsbash,caption={\code{scripts/slurm/04\_mpi.slurm}.}]
+#!/usr/bin/env bash
+#SBATCH --job-name=langford-mpi
+#SBATCH --constraint=x64cpu        # nœuds CPU AMD (obligatoire sur ROMEO)
+#SBATCH --partition=short          # durée max 24 h
+#SBATCH --ntasks-per-node=192      # un processus MPI par cœur
+#SBATCH --exclusive                # nœud réservé : mesures non perturbées
+#SBATCH --mem=32G                  # mémoire par nœud (obligatoire)
+#SBATCH --time=03:00:00            # durée max du job (obligatoire)
+#SBATCH --output=results/logs/%x_%j.out
+# --account=<projet> et --nodes=N sont donnés par submit_all.sh
+cd "$SLURM_SUBMIT_DIR"
+source scripts/slurm/env_romeo.sh  # romeo_load_x64cpu_env + spack load openmpi
+export BIN_DIR="$PWD/build-romeo"
+scripts/benchmarks/campaign_mpi.sh
+\end{lstlisting}
+
+\subsection{Spécificités de ROMEO 2025}
+
+D'après la documentation officielle~\cite{romeodoc} :
+\begin{itemize}
+  \item connexion : \code{ssh login@romeo1.univ-reims.fr} (romeo1 à romeo4),
+    clé SSH déposée sur le portail ;
+  \item nœuds \code{x64cpu} : 2 AMD EPYC 9654 = 192 cœurs, 1,1 To de RAM ;
+  \item pas de \code{module load} : on fait \code{romeo\_load\_x64cpu\_env}
+    puis \code{spack load openmpi@4.1.7 \%gcc@11.4.1} ;
+  \item \code{--account}, \code{--time}, \code{--mem}, \code{--constraint}
+    obligatoires ;
+  \item partitions \code{instant} (1 h), \code{short} (24 h), \code{long} (30 j) ;
+  \item limite par défaut : \num{1536} cœurs et 100 jobs par utilisateur.
+\end{itemize}
+
+\subsection{Le déroulé complet}
+
+\begin{lstlisting}[style=chpsbash]
+ssh <login>@romeo1.univ-reims.fr
+git clone https://github.com/enzocroco/Langford-MPI.git && cd Langford-MPI
+ROMEO_ACCOUNT=<projet> scripts/slurm/submit_all.sh --with-showcase
+squeue -u $USER                       # attendre la fin
+ls results/raw/                       # un CSV + un .meta par campagne
+# sur mon poste :
+scp '<login>@romeo1.univ-reims.fr:Langford-MPI/results/raw/*' results/raw/
+python3 scripts/plots/process.py
+python3 scripts/plots/tables.py --machine romeo
+python3 scripts/plots/plots.py  --machine romeo
+# dans le rapport : \newcommand{\figmachine}{romeo}
+\end{lstlisting}
+
+\begin{attention}
+Le job de compilation (\code{01\_build}) lance aussi les tests. Les jobs de
+mesure ont la dépendance \code{afterok} : si un test échoue, rien n'est mesuré.
+Ne pas compiler sur le serveur de connexion avec \code{-march=native} : on
+obtiendrait un binaire adapté à un autre processeur.
+\end{attention}

@@ -1,0 +1,43 @@
+\section{Introduction}
+\label{sec-intro}
+
+Le problème de Langford est un problème de dénombrement combinatoire facile à
+énoncer et très coûteux à résoudre : le nombre de solutions est multiplié par
+plus de six mille quand l'ordre $n$ passe de 15 à 19, et les valeurs
+connues s'arrêtent à $n=28$~\cite{oeisA014552,assarpour2015}. Il a servi de
+banc d'essai à plusieurs travaux de calcul parallèle, dont ceux menés à
+l'Université de Reims qui ont établi $\Lang{23}$ et
+$\Lang{24}$~\cite{oeisA014552,krajecki2005}. Il se prête donc bien à un projet
+de calcul haute performance.
+
+Ce rapport décrit la démarche suivie : construire un solveur séquentiel
+correct, l'optimiser en mesurant l'effet de chaque modification, puis
+paralléliser les deux algorithmes retenus avec OpenMP, MPI et une
+combinaison des deux. Les deux algorithmes ont des profils opposés, ce qui
+structure toute l'étude :
+\begin{itemize}
+  \item le \emph{backtracking} explore un arbre de recherche très irrégulier,
+    dont les sous-arbres ont des tailles imprévisibles : l'enjeu principal de
+    sa parallélisation est l'équilibrage de charge ;
+  \item la \emph{méthode algébrique de Godfrey}~\cite{miller-langford} compte
+    les solutions sans les énumérer, en évaluant une somme sur $2^{2n-1}$
+    vecteurs de signes : le travail est parfaitement régulier et se découpe
+    en morceaux égaux.
+\end{itemize}
+
+La \cref{sec-probleme} présente le problème et la \cref{sec-fondements} ses
+fondements mathématiques. Les \cref{sec-sequentiel,sec-optimisations}
+décrivent les versions séquentielles et leurs optimisations, la
+\cref{sec-parallelisation} les stratégies parallèles. Les
+\cref{sec-romeo,sec-protocole} décrivent l'environnement et le protocole de
+mesure, la \cref{sec-resultats} les résultats. La \cref{sec-limites} discute
+les limites du travail.
+
+\paragraph{Statut des mesures.}
+Le supercalculateur ROMEO était indisponible (panne) pendant la réalisation
+du projet. Toute la chaîne expérimentale ROMEO est prête
+(\cref{sec-romeo,sec-protocole}), mais les mesures présentées dans ce
+rapport ont été obtenues sur le poste de développement, un processeur Apple
+Silicon à huit cœurs hétérogènes (\cref{sec-protocole}). Elles sont réelles et
+reproductibles, mais leur portée est limitée : le texte distingue
+systématiquement ce qui est mesuré de ce qui est attendu sur ROMEO.

@@ -1,0 +1,93 @@
+\section{Environnement expérimental ROMEO}
+\label{sec-romeo}
+
+\subsection{Le supercalculateur ROMEO 2025}
+
+ROMEO est le centre de calcul régional de l'Université de Reims
+Champagne-Ardenne. D'après sa documentation officielle~\cite{romeodoc}, la
+machine ROMEO 2025 comprend deux partitions matérielles :
+\begin{itemize}
+  \item \textbf{x64cpu} : 44 serveurs bi-processeurs AMD EPYC 9654 (96 cœurs
+    chacun), soit 192 cœurs et \SI{1152}{\giga\byte} de mémoire par serveur,
+    reliés en Ethernet \SI{100}{\giga\bit\per\second} ;
+  \item \textbf{armgpu} : 58 serveurs à quatre superpuces NVIDIA GH200 Grace
+    Hopper (288 cœurs ARM et 4 GPU H100 par serveur), reliés en InfiniBand.
+\end{itemize}
+Ce projet porte sur le calcul CPU et utilise donc les nœuds \code{x64cpu}.
+Sur ces nœuds, l'EPYC 9654 (architecture Zen~4) regroupe ses 96 cœurs en 12
+complexes de 8 cœurs (CCD) partageant chacun un cache L3 ; les deux
+processeurs forment deux domaines mémoire (NUMA). Notre noyau tient dans les
+registres et le cache L1, si bien que la topologie mémoire devrait peu
+influencer les performances ; la campagne OpenMP le vérifie en comparant les
+placements \code{close} et \code{spread} des threads.
+
+\subsection{Logiciels et soumission des calculs}
+
+ROMEO n'utilise pas de système de modules : les logiciels sont fournis par
+Spack et rendus visibles par \code{romeo\_load\_x64cpu\_env}~\cite{romeodoc}.
+Les choix suivants en découlent :
+\begin{itemize}
+  \item compilateur GCC 11.4.1 et Open MPI 4.1.7 compilé avec ce même GCC
+    (\code{spack load openmpi@4.1.7 \%gcc@11.4.1}) : une seule chaîne pour le
+    \cpp{}, OpenMP (libgomp) et MPI ;
+  \item compilation sur un nœud de calcul, pour que \code{-march=native}
+    cible le processeur des mesures et non celui du serveur de connexion ;
+  \item options SLURM obligatoires : \code{--account} (projet),
+    \code{--time}, \code{--mem} et \code{--constraint=x64cpu} ; les
+    programmes MPI sont lancés par \code{srun} ;
+  \item nœuds réservés en exclusivité (\code{--exclusive}) pour que
+    d'autres travaux ne perturbent pas les mesures ;
+  \item limite par défaut de \num{1536} cœurs par utilisateur, soit 8 nœuds
+    complets : les campagnes multi-nœuds vont de 1 à 8 nœuds.
+\end{itemize}
+
+Les partitions SLURM se distinguent par leur durée maximale : \code{instant}
+(1~h), \code{short} (24~h) et \code{long} (30~jours). La compilation utilise
+\code{instant}, les campagnes \code{short}.
+
+\subsection{Chaîne expérimentale}
+
+Le \cref{tab-jobs} liste les jobs. Le script \code{submit\_all.sh} les soumet
+avec une dépendance \code{afterok} sur le job de compilation, qui exécute
+aussi les tests : si un test échoue, aucune mesure n'est lancée.
+
+\begin{table}[ht]
+  \centering
+  \caption{Jobs SLURM (\code{scripts/slurm/}).}
+  \label{tab-jobs}
+  \begin{tabularx}{\linewidth}{llX}
+    \toprule
+    Job & Ressources & Contenu \\
+    \midrule
+    \code{01\_build} & 1 nœud, 16 cœurs & compilation, tests CTest \\
+    \code{02\_seq} & 1 nœud exclusif & versions v0--v4, Godfrey, nœuds visités, référence $n=19$ \\
+    \code{03\_omp} & 1 nœud, 192 cœurs & scalabilité forte (1 à 192 threads), stratégies, granularité, placement \\
+    \code{04\_mpi} & 1, 2, 4, 8 nœuds & 4 distributions, $n=19$ (backtracking) et $n=20$ (Godfrey) \\
+    \code{05\_hybrid} & 1, 2, 4, 8 nœuds & découpages processus $\times$ threads : $192\times1$, $24\times8$, $8\times24$, $2\times96$, $1\times192$ \\
+    \code{06\_weak} & 8 nœuds & scalabilité faible de Godfrey, 1 à \num{1536} processus \\
+    \code{07\_showcase} & 8 nœuds & calcul de $\Lang{23}$ et $\Lang{24}$ \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Commandes à exécuter.} Depuis un serveur de connexion :
+\begin{lstlisting}[style=chpsbash]
+ssh <login>@romeo1.univ-reims.fr
+git clone https://github.com/enzocroco/Langford-MPI.git && cd Langford-MPI
+ROMEO_ACCOUNT=<projet> scripts/slurm/submit_all.sh --with-showcase
+squeue -u $USER              # suivi
+sacct -j <jobid> --format=JobID,Elapsed,State   # bilan d'un job
+\end{lstlisting}
+Les CSV sont ensuite rapatriés et traités par \code{process.py},
+\code{tables.py} et \code{plots.py} ; le rapport bascule sur les figures ROMEO
+en changeant la seule macro \code{\textbackslash figmachine}.
+
+\paragraph{Budget estimé.} Extrapolé à partir des temps locaux (le
+backtracking v3 est multiplié par environ 8 à chaque incrément de $n$, Godfrey
+par environ $4(n+1)/n$), le backtracking à $n=19$ demande environ 20~heures
+séquentielles, soit 6~minutes sur un nœud. La campagne complète représente
+alors de l'ordre de \num{4000} heures-cœurs, dont la moitié pour les
+découpages hybrides et \num{800} pour le calcul de $\Lang{23}$ et
+$\Lang{24}$. C'est une estimation, pas une mesure : si le quota du projet est
+plus faible, les variables \code{REPS\_BT} et \code{NODE\_COUNTS} réduisent
+les répétitions et le nombre de nœuds.

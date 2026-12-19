@@ -1,0 +1,102 @@
+\section{Le code, fichier par fichier}
+
+\subsection{Carte du dépôt}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+Fichier & Rôle \\
+\midrule
+\code{include/langford/types.hpp} & type \code{Count} (64 bits), \code{exists(n)}, table des valeurs de référence \\
+\code{include/langford/kernel.hpp} & structure \code{Problem}, structure \code{Task}, noyau \code{search} (v3) \\
+\code{src/core/tasks.cpp} & \code{generate\_tasks(n, d)} : découpe l'arbre à la profondeur $d$ \\
+\code{src/core/sequential.cpp} & v0 à v4, \code{enumerate\_solutions}, \code{is\_langford} \\
+\code{src/core/godfrey.cpp} & méthode de Godfrey \\
+\code{include/langford/bench.hpp} & lecture des arguments, chronomètre, ligne CSV \\
+\code{src/openmp/omp\_solver.cpp} & stratégies OpenMP \\
+\code{src/mpi/main.cpp}, \code{mpi\_common.hpp} & stratégies MPI, compteur RMA, réductions \\
+\code{src/hybrid/main.cpp} & hybride MPI + OpenMP \\
+\code{tests/} & tests automatiques \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Les structures de données}
+
+\begin{lstlisting}
+struct Problem {          // tout ce qui est constant pendant la recherche
+    int n;
+    int max_first;        // (n-2)/2 : dernière position explorée pour n
+    int axis;             // position auto-symétrique (n pair) ou -1
+    std::uint64_t valid[kMaxN + 1];  // valid[k] = 2^(2n-k-1) - 1
+};
+struct Task {             // un nœud de l'arbre = un sous-problème
+    std::uint64_t occ;    // cases occupées
+    int k;                // prochaine valeur à placer (k, k-1, ..., 1)
+    int weight;           // 2, ou 1 sous l'axe de symétrie
+};
+\end{lstlisting}
+Une tâche fait 16 octets. Elle contient tout ce qu'il faut pour continuer la
+recherche : c'est ce qui la rend indépendante et donc parallélisable sans
+communication.
+
+\subsection{Fonctions importantes}
+
+\begin{description}
+  \item[\code{search(P, occ, k, stats)}] compte les façons de placer
+    $k,k-1,\dots,1$ sur le plateau \code{occ}. Récursive, sans allocation. Le
+    paramètre de patron \code{Stats} est soit \code{NoStats} (méthode vide,
+    effacée par le compilateur), soit \code{NodeStats} (incrémente un
+    compteur). On a ainsi une seule source pour la version mesurée et la
+    version instrumentée, sans coût quand on ne compte pas.
+  \item[\code{generate\_tasks(n, d)}] parcours en largeur : niveau 1 = valeur
+    $n$ sur la moitié gauche (poids 2 ou 1), puis à chaque niveau on remplace
+    chaque tâche par ses enfants. Résultat déterministe : chaque processus MPI
+    obtient exactement la même liste.
+  \item[\code{godfrey\_partial(n, a, b)}] somme de Godfrey sur les indices de
+    Gray $[a,b)$. Additionner les résultats de deux intervalles disjoints
+    donne le résultat de leur union : c'est ce qui permet de paralléliser.
+  \item[\code{print\_record}] affiche une ligne CSV et compare le compte à la
+    valeur publiée : chaque mesure est aussi un test.
+\end{description}
+
+\subsection{Choix \cpp{} et compilation}
+
+\begin{itemize}
+  \item \textbf{\cpp{}20} pour \code{<bit>} (\code{std::countr\_zero},
+    \code{std::popcount}) : portables et compilés en une instruction.
+  \item \textbf{Aucune allocation dans les boucles chaudes} : le plateau est un
+    entier, la récursion utilise la pile. La seule allocation est la liste des
+    tâches, une fois au début.
+  \item \textbf{Patrons plutôt que \code{if} à l'exécution} : \code{Stats},
+    \code{Grouped} (Godfrey). Le choix est fait à la compilation, la boucle
+    chaude ne teste rien.
+  \item \textbf{Options} : \code{-O3} (optimisations complètes),
+    \code{-march=native} (instructions du processeur de la machine : utile
+    pour \code{tzcnt}/\code{popcnt}, d'où la compilation sur le nœud de calcul
+    de ROMEO), avertissements \code{-Wall -Wextra -Wconversion}.
+  \item \textbf{Sanitizers} : \code{-DLANGFORD\_SANITIZE=ON} active
+    AddressSanitizer et UBSan pour détecter les accès mémoire invalides et les
+    comportements indéfinis.
+  \item \textbf{128 bits} : \code{unsigned \_\_int128} est une extension de GCC
+    et Clang (d'où l'option \code{CMAKE\_CXX\_\allowbreak EXTENSIONS ON}).
+\end{itemize}
+
+\subsection{Les tests}
+
+\begin{itemize}
+  \item \code{enumeration\_is\_valid\_and\_complete} : pour $n\le 11$, produit
+    toutes les suites, vérifie chacune avec \code{is\_langford}, vérifie
+    l'unicité, l'absence de palindrome et la présence du miroir.
+  \item \code{all\_solvers\_match\_reference} : toutes les versions, $n=1$ à 12.
+  \item \code{optimisations\_shrink\_the\_tree} : v1 < v0, v2 < v1, v3 = v2,
+    v4 > v3 en nombre de nœuds (le test fige le résultat négatif de v4).
+  \item \code{task\_decomposition\_preserves\_count} : la somme des tâches donne
+    le bon compte pour toutes les profondeurs.
+  \item \code{godfrey\_ranges\_add\_up} : découper l'intervalle en 2, 3, 7 ou
+    64 morceaux ne change pas le résultat.
+  \item OpenMP : 5 stratégies $\times$ 1, 2, 3, 8 threads $\times$ plusieurs
+    profondeurs, y compris plus de threads que de tâches.
+  \item MPI et hybride : chaque stratégie sur 1, 2, 3 ou 4 processus (lancés par
+    CTest avec \code{mpirun}).
+\end{itemize}

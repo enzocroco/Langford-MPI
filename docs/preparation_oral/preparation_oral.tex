@@ -1,0 +1,479 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{../common/chps701}
+\newcommand{\figmachine}{local-darwin-arm64}
+\newcommand{\tabdir}{../../figures/\figmachine/}
+\input{\tabdir values}
+\hypersetup{pdftitle={Préparation de l'oral — CHPS-701}}
+\fancyhead[L]{\small\color{chpsInkSoft}Préparation de l'oral — CHPS-701}
+
+\begin{document}
+
+\begin{center}
+  {\color{chpsNavy}\rule{\linewidth}{1pt}}\\[4pt]
+  {\LARGE\bfseries\color{chpsNavy} Préparation de l'oral}\\[4pt]
+  {\large Le problème de Langford et le calcul haute performance — CHPS-701}\\[2pt]
+  {\normalsize 30 minutes de présentation, 15 minutes de questions}\\[4pt]
+  {\color{chpsNavy}\rule{\linewidth}{1pt}}
+\end{center}
+
+\tableofcontents
+
+\section{Déroulement et minutage}
+
+\begin{table}[H]
+  \centering
+  \caption{Plan minuté (27 diapositives, 30 minutes).}
+  \label{tab-minutage}
+  \begin{tabularx}{\linewidth}{clrrX}
+    \toprule
+    Partie & Diapositives & Durée & Cumul & Objectif \\
+    \midrule
+    0 & 1--2 titre, plan & 1:00 & 1:00 & annoncer le fil : deux algorithmes, deux profils de charge \\
+    1 & 3--5 problème & 4:00 & 5:00 & faire comprendre l'énoncé et pourquoi c'est coûteux \\
+    2 & 6--12 séquentiel & 8:00 & 13:00 & montrer que chaque optimisation est mesurée, y compris l'échec v4 \\
+    3 & 13--18 parallélisation & 8:00 & 21:00 & lier stratégie et régularité de la charge \\
+    4 & 19--23 expérimentations & 6:00 & 27:00 & protocole, scalabilité, honnêteté sur ROMEO \\
+    5 & 24--25 bilan & 2:30 & 29:30 & limites, perspectives, conclusion \\
+    -- & annexes & -- & -- & réserve pour les questions (Amdahl, comparaison globale) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{retenir}
+Points de contrôle : à 5:00 je dois être sur « Backtracking : l'arbre », à
+13:00 sur « Découper l'arbre en tâches », à 21:00 sur « Chaîne expérimentale
+ROMEO ». En retard de plus d'une minute : passer plus vite sur « Validation »
+et « Hybride », qui sont détaillées dans le rapport.
+\end{retenir}
+
+\section{Discours diapositive par diapositive}
+
+\newcommand{\diapo}[3]{\subsection*{#1 \hfill\normalfont\small\color{chpsInkSoft}#2}\addcontentsline{toc}{subsection}{#1}#3}
+
+\diapo{1. Titre}{0:30}{
+Me présenter, annoncer le sujet : compter les suites de Langford, et s'en
+servir pour étudier l'optimisation et la parallélisation.}
+
+\diapo{2. Plan}{0:30}{
+« Le fil conducteur est la différence entre deux algorithmes : le
+backtracking, dont la charge est très irrégulière, et la méthode de Godfrey,
+parfaitement régulière. Cette différence décide de tout le reste. »}
+
+\diapo{3. Une suite de Langford}{1:30}{
+Lire l'exemple à voix haute : « entre les deux 1 il y a un élément, entre les
+deux 2 deux éléments, entre les deux 3 trois éléments ». Insister : on ne
+cherche pas une solution, on les \emph{compte toutes}. Mentionner que les
+valeurs $n=23$ et 24 ont été établies à Reims, ce qui situe le projet.}
+
+\diapo{4. Existence et symétrie}{1:30}{
+Donner l'idée de la preuve en une phrase : « on calcule la somme des positions
+de deux façons ; l'une doit être paire, ce qui n'est possible que pour
+$n\equiv0,3 \bmod 4$ ». Puis la symétrie : retourner une suite donne une suite,
+jamais la même ; on n'explore que la moitié gauche des positions de $n$.
+\emph{Transition} : « mais même en divisant par deux, le nombre de solutions
+explose. »}
+
+\diapo{5. Pourquoi c'est difficile}{1:00}{
+Montrer la croissance. Phrase clé : « tout algorithme qui énumère paie au
+moins le nombre de solutions ; il faudra donc à la fois réduire le travail et
+le répartir. » \emph{Transition} vers le séquentiel.}
+
+\diapo{6. L'arbre de recherche}{1:30}{
+Dérouler l'arbre $n=3$ avec le doigt : on place 3, puis 2, puis 1 ; impasse
+= retour arrière. Montrer que la branche grisée est le miroir. Deux règles :
+plus grande valeur d'abord (les niveaux du haut sont étroits) et coupure du
+miroir.}
+
+\diapo{7. Le plateau dans un entier}{1:30}{
+Expliquer la formule en trois morceaux : case de départ libre, case d'arrivée
+libre (grâce au décalage), arrivée dans le plateau (masque \code{valid}).
+Phrase clé : « v3 visite exactement le même arbre que v2 ; ce qui change,
+c'est le coût de chaque nœud. »}
+
+\diapo{8. Effet de chaque version}{1:00}{
+Lire la figure de gauche à droite : ordre des valeurs, symétrie, bits. Donner
+le gain total à $n=12$ : $\times$\valSpeedupVThreeNOneTwo{} entre v0 et v3. Sur
+la figure de droite, faire remarquer que v2 et v3 ont la même barre.}
+
+\diapo{9. Résultat négatif v4}{1:00}{
+Présenter comme une démarche scientifique : hypothèse, mesure, explication.
+« Garder cette version montre que les choix sont mesurés, pas supposés. »}
+
+\diapo{10. Godfrey}{1:30}{
+Intuition d'abord : « on construit un polynôme dont seuls les placements
+valides survivent quand on somme sur les signes ». Puis les trois points
+techniques : code de Gray (un signe change par pas), arithmétique modulo
+$2^{128}$, optimisations mesurées. Ne pas dérouler la preuve sauf si on la
+demande (elle est dans le rapport, \S 3.4).}
+
+\diapo{11. Backtracking contre Godfrey}{0:45}{
+Lire les pentes : le backtracking croît d'environ $\times8$ par $n$, Godfrey
+de $\times4{,}5$ ; les courbes se croisent entre $n=12$ et $n=15$ sur ma machine. Conclusion :
+pour les grands $n$, l'algorithme compte plus que la parallélisation.}
+
+\diapo{12. Validation}{0:45}{
+Trois vérifications indépendantes ; insister sur la troisième (deux algorithmes
+sans code commun qui donnent le même résultat). \emph{Transition} : « une fois
+le séquentiel correct et rapide, on peut le paralléliser. »}
+
+\diapo{13. Découper l'arbre}{1:30}{
+Une tâche est un nœud de profondeur $d$, 16 octets, indépendante. Le point
+difficile : les tailles des sous-arbres sont imprévisibles. La profondeur $d$
+règle le compromis entre équilibrage et surcoût.}
+
+\diapo{14. OpenMP : ordonnancement}{1:30}{
+Être honnête : avec \num{110120} tâches pour 8 threads, les cinq stratégies
+sont à moins de 20\,\% les unes des autres, dans la dispersion des mesures ;
+je ne les classe pas. Le déséquilibre confirme quand même la théorie :
+\valOmpImbStatic{} en statique contre \valOmpImbDynamic{} en dynamique. Phrase de
+transition : « l'effet de l'équilibrage se voit quand on change le nombre de
+tâches ». }
+
+\diapo{15. Granularité}{1:15}{
+« Avec 7 tâches pour 8 threads, déséquilibre de 1,3 quelle que soit la
+stratégie : même \code{dynamic} ne peut pas couper une tâche. Dès une centaine
+de tâches, le déséquilibre tombe sous 1,04 ; à 5,8 millions de tâches, le coût
+de génération (93~Mo) réapparaît. La granularité est le premier levier. »}
+
+\diapo{16. MPI : quatre distributions}{1:15}{
+Point clé de conception : chaque processus génère la même liste, on n'échange
+que des numéros. Puis les quatre stratégies, avec leur coût en messages.}
+
+\diapo{17. MPI : résultats}{1:15}{
+Blocs : déséquilibre de 1,25, le plus lent. Cyclique : le plus rapide
+(\valMpiTCyclicPEight~s à 8 processus), sans aucun message. RMA : parfaitement
+équilibré mais 7 à 11\,\% plus lent, à cause d'environ 20~µs par appel avec des
+paquets d'une tâche. Maître : un cœur perdu. Message : la coordination
+dynamique ne paie que si elle est amortie.}
+
+\diapo{18. Hybride}{1:00}{
+Même nombre de cœurs, découpages différents. Sur une seule machine, l'intérêt
+de l'hybride est faible ; il doit se montrer sur ROMEO, à plusieurs nœuds.
+\emph{Transition} vers les expérimentations.}
+
+\diapo{19. Chaîne ROMEO}{1:30}{
+Dire clairement : « ROMEO était en panne pendant le projet. Tout est prêt :
+environnement vérifié dans la documentation officielle, jobs, dépendances,
+scripts de traitement. Les chiffres présentés viennent de mon poste, et je le
+dis sur chaque figure. »}
+
+\diapo{20. Protocole}{1:00}{
+Médiane de 5 répétitions, écart interquartile, accélération par rapport au
+meilleur séquentiel, chaque mesure vérifie son résultat. CV médian
+\valmedianCVlong\,\%.}
+
+\diapo{21. Scalabilité forte}{1:30}{
+Lire les trois panneaux. Jusqu'à 4 threads, on suit l'idéal ; au-delà, les
+cœurs efficacité sont plus lents, donc l'efficacité baisse. Ce n'est pas un
+défaut de la parallélisation mais de la machine : c'est pour cela que ROMEO est
+nécessaire.}
+
+\diapo{22. Karp--Flatt}{1:00}{
+La fraction séquentielle apparente augmente avec $p$ : la perte vient de
+surcoûts qui croissent avec le nombre de cœurs (ici surtout l'hétérogénéité),
+pas d'une partie séquentielle fixe.}
+
+\diapo{23. Scalabilité faible}{1:00}{
+Définition rigoureuse : un nombre fixe de pas de Gray par processus. Le temps
+devrait rester constant ; il ne l'est pas sur ma machine (efficacité
+\valweakEff{} à 8 processus), alors que tous les processus ralentissent
+ensemble (déséquilibre 1,08) : c'est la machine (fréquence, cœurs
+hétérogènes), pas l'algorithme, qui ne communique qu'une fois. Pourquoi pas
+pour le backtracking : on ne sait pas fixer le travail d'une tâche.}
+
+\diapo{24. Limites et perspectives}{1:30}{
+Être direct sur les limites. Perspectives concrètes et chiffrées : symétrie
+dans Godfrey ($\times2$), restes chinois pour $n>24$, GPU sur les nœuds Grace
+Hopper.}
+
+\diapo{25. Conclusion}{1:00}{
+Trois messages : l'algorithme d'abord ; la stratégie parallèle dépend de la
+régularité de la charge ; tout est mesuré, vérifié, reproductible.}
+
+\section{Questions probables et réponses}
+
+\subsection{Problème et mathématiques}
+
+\begin{question}{Pourquoi n'y a-t-il pas de solution pour $n=5$ ?}
+La somme des positions donne $2\sum p_k = n(3n-5)/2$. Le membre de gauche est
+pair, donc $n(3n-5)$ doit être divisible par 4. Pour $n=5$ : $5\times10=50$,
+non divisible par 4. Les tests le vérifient aussi par énumération complète.
+\end{question}
+
+\begin{question}{La condition $n\equiv0,3 \bmod 4$ est-elle suffisante ?}
+Oui, mais pas par l'argument de parité : Davies (1959) donne une construction
+explicite d'une solution pour chaque $n$ admissible. Je cite le résultat sans
+le redémontrer.
+\end{question}
+
+\begin{question}{Comment êtes-vous sûr de ne pas compter deux fois une solution avec la symétrie ?}
+Le miroir envoie la position $p$ de $n$ sur $n-2-p$. Je ne garde que la moitié
+gauche, donc chaque paire (solution, miroir) est trouvée une fois, sauf si $n$
+est en position centrale (pour $n$ pair) : là, la paire est trouvée entière et
+je lui donne un poids 1 au lieu de 2. Aucune solution n'est son propre miroir
+(à cause de la valeur 1), donc il n'y a pas de cas particulier. Les tests
+comparent aux valeurs publiées pour $n$ pair et impair.
+\end{question}
+
+\begin{question}{Quelle est la complexité de votre backtracking ?}
+Il n'y a pas de formule exacte. Borne supérieure : $(2n-2)!/(n-2)!$ feuilles,
+très pessimiste. Borne inférieure : $\Lang{n}$, car chaque solution est une
+feuille. Empiriquement, le nombre de nœuds est multiplié par environ 8 par
+incrément de $n$. Complexité mémoire : $O(n)$ (la pile de récursion).
+\end{question}
+
+\begin{question}{Et celle de Godfrey ?}
+$\Theta(n\cdot 2^{2n-1})$ en temps : $2^{2n-1}$ vecteurs, $O(n)$ par vecteur
+grâce au code de Gray. $O(n)$ en mémoire. Elle est exponentielle, mais de base
+4, alors que le backtracking suit $\Lang{n}$ qui croît plus vite.
+\end{question}
+
+\begin{question}{Pourquoi la formule de Godfrey est-elle juste ? (au tableau)}
+Développer $\prod_k S_k$ : un terme par choix de positions. Multiplier par
+$\prod x_i$. Sommer sur $\pm1$ : un terme survit (valeur $2^{2n}$) ssi tous
+les exposants sont pairs, donc chaque case couverte un nombre impair de fois ;
+$2n$ couvertures pour $2n$ cases impose exactement une fois chacune : c'est
+une suite de Langford.
+\end{question}
+
+\begin{question}{Les débordements en 128 bits ne faussent-ils pas le résultat ?}
+Non : l'arithmétique non signée est exacte modulo $2^{128}$. Les produits
+intermédiaires débordent, mais la somme finale vaut $2^{2n}\Lang{n}$, qui est
+inférieure à $2^{127}$ pour $n\le24$ ; elle est donc retrouvée exactement. Le
+code refuse $n>24$.
+\end{question}
+
+\subsection{Choix algorithmiques et optimisations}
+
+\begin{question}{Pourquoi placer les grandes valeurs d'abord ?}
+C'est l'heuristique « variable la plus contrainte d'abord ». La valeur $n$ a
+$n-1$ positions, la valeur 1 en a $2n-2$. Les premiers niveaux sont étroits et
+les impasses sont détectées plus haut dans l'arbre. Mesuré : 4,9 fois moins de
+nœuds à $n=12$.
+\end{question}
+
+\begin{question}{Les bitsets réduisent-ils la complexité ?}
+Non, et c'est important de le dire : v2 et v3 visitent exactement le même
+nombre de nœuds (un test le vérifie). Le gain est un facteur constant sur le
+coût de chaque nœud : plus de boucle sur les cases ni d'accès mémoire.
+\end{question}
+
+\begin{question}{Pourquoi \code{std::countr\_zero} et pas une boucle ?}
+C'est une instruction matérielle (\code{tzcnt} sur x86) ; \cpp{}20 la rend
+portable. Combinée à \code{cand \&= cand-1}, on parcourt seulement les
+positions valides, sans tester les autres.
+\end{question}
+
+\begin{question}{Avez-vous des allocations dynamiques ?}
+Une seule : la liste des tâches, au début. Pendant la recherche, l'état est un
+entier passé par valeur ; v0 utilise un \code{std::vector} alloué une fois et
+modifié en place.
+\end{question}
+
+\begin{question}{Pourquoi avoir gardé v4 si elle est plus lente ?}
+Parce que c'est une hypothèse testée et réfutée, avec une explication : ses
+premiers niveaux sont larges. La supprimer ferait disparaître ce raisonnement.
+Un test fige ce résultat.
+\end{question}
+
+\begin{question}{Pourquoi ne pas utiliser seulement Godfrey ?}
+Pour $n$ grand, c'est le bon choix. Mais le backtracking produit les solutions
+(utile pour la vérification), il est meilleur pour les petits $n$, et c'est
+lui qui pose les problèmes intéressants de parallélisation (charge
+irrégulière). Les deux ensemble montrent que la stratégie dépend de la nature
+de la charge.
+\end{question}
+
+\subsection{Parallélisation}
+
+\begin{question}{\code{dynamic} est-il meilleur que \code{static} ?}
+En théorie oui, pour une charge irrégulière : chaque thread prend la tâche
+suivante quand il a fini. En mesure, avec \num{110120} tâches pour 8 threads,
+le déséquilibre passe de \valOmpImbStatic{} à \valOmpImbDynamic{} mais l'écart de
+temps reste dans la dispersion : avec beaucoup de petites tâches, chaque bloc
+statique contient assez de tâches pour que les écarts se compensent. Avec
+7 tâches, aucune des deux ne s'en sort (déséquilibre 1,3). Conclusion : la
+granularité compte d'abord, l'ordonnancement ensuite.
+\end{question}
+
+\begin{question}{Le \code{dynamic} n'a-t-il pas un coût ?}
+Si : une opération atomique sur un compteur partagé par paquet. Avec des
+milliers de tâches de plusieurs microsecondes à plusieurs millisecondes, ce
+coût est négligeable. Il deviendrait visible avec des millions de tâches
+minuscules : c'est ce que montre la courbe de granularité aux grandes
+profondeurs.
+\end{question}
+
+\begin{question}{Comment avez-vous choisi la profondeur de découpe ?}
+Par la mesure (\code{omp\_granularity}) : on veut nettement plus de tâches que
+de travailleurs (au moins quelques dizaines par travailleur) sans que leur
+génération ne coûte. Sur 192 cœurs, la profondeur doit augmenter : c'est
+paramétrable et mesuré dans la campagne ROMEO.
+\end{question}
+
+\begin{question}{Y a-t-il des conditions de course dans votre code ?}
+Non. Les threads lisent la liste des tâches sans la modifier ; les comptes
+passent par une clause \code{reduction} ; les statistiques sont locales puis
+écrites une fois dans une case par thread ; la somme 128 bits de Godfrey
+passe par un \code{critical} exécuté une fois par thread. Les tests avec 1 à 8
+threads donnent toujours le bon compte.
+\end{question}
+
+\begin{question}{Qu'est-ce que le faux partage et l'avez-vous évité ?}
+Deux threads qui écrivent dans deux variables d'une même ligne de cache
+(64 octets) se la renvoient sans cesse. Les statistiques par thread sont
+alignées sur 64 octets (\code{alignas(64)}) et écrites une seule fois.
+\end{question}
+
+\begin{question}{Pourquoi chaque processus MPI génère-t-il toute la liste ?}
+C'est redondant mais très peu cher (millisecondes) et cela évite d'envoyer
+des milliers de tâches : on ne communique que des indices. Le coût est
+compté dans le temps mesuré.
+\end{question}
+
+\begin{question}{Pourquoi un compteur RMA plutôt qu'un maître ?}
+Le maître ne calcule pas (un cœur perdu) et reçoit tous les messages : il peut
+devenir un goulot. Avec \code{MPI\_Fetch\_and\_op}, tous les rangs calculent
+et l'incrément est fait sans intervention du processeur du rang 0. Mais j'ai
+mesuré que, sur ma machine, il est 7 à 11\,\% plus lent que le cyclique : avec
+des paquets d'une tâche, chaque appel coûte une vingtaine de microsecondes et
+le cyclique est déjà presque équilibré. Il faut grouper les tâches
+(\code{--chunk}) ; sur ROMEO, avec beaucoup plus de processus, le cyclique
+devrait se déséquilibrer et le compteur reprendre l'avantage : c'est à mesurer.
+\end{question}
+
+\begin{question}{Pourquoi \code{MPI\_THREAD\_MULTIPLE} pour l'hybride ?}
+Parce que dans la variante RMA hybride, chaque thread appelle
+\code{MPI\_Fetch\_and\_op}. Il faut donc que la bibliothèque MPI accepte des
+appels simultanés de plusieurs threads. La variante statique n'en a pas besoin.
+\end{question}
+
+\begin{question}{Pourquoi MPI pour Godfrey alors qu'il n'y a rien à équilibrer ?}
+Pour utiliser plusieurs nœuds. La seule communication est la réduction finale
+($P$ nombres de 128 bits) : le rapport calcul/communication est énorme, c'est
+le cas idéal pour MPI.
+\end{question}
+
+\subsection{Performances et validité}
+
+\begin{question}{Pourquoi votre accélération n'atteint-elle pas 8 avec 8 threads ?}
+Le processeur M3 a 4 cœurs performance et 4 cœurs efficacité, plus lents.
+L'idéal réel est donc $4+4\rho$ avec $\rho<1$, pas 8. Au-delà de 4 threads,
+l'efficacité baisse pour cette raison. Ce n'est pas un défaut de la
+parallélisation : sur ROMEO, les 192 cœurs sont identiques.
+\end{question}
+
+\begin{question}{Comment calculez-vous l'accélération ?}
+Par rapport au meilleur code séquentiel du même algorithme, pas par rapport à
+la version parallèle sur un cœur : sinon on cacherait les surcoûts de la
+parallélisation.
+\end{question}
+
+\begin{question}{Vos mesures sont-elles fiables ?}
+Chaque configuration est répétée (5 fois, 3 pour les plus longues) ; je
+rapporte la médiane et l'écart interquartile. Le CV médian est de
+\valmedianCVlong\,\% au-dessus de 50~ms. Chaque mesure vérifie son résultat.
+Limite : les répétitions sont faites dans la même exécution, sur la même
+machine.
+\end{question}
+
+\begin{question}{Pourquoi la médiane et pas la moyenne ?}
+Une exécution perturbée (un processus système, un changement de fréquence)
+tire la moyenne mais pas la médiane. Avec peu de répétitions, la médiane est
+plus robuste.
+\end{question}
+
+\begin{question}{Comment définissez-vous la scalabilité faible ?}
+Travail par cœur constant. Pour Godfrey, c'est exact : chaque processus fait
+$W$ pas de Gray, tous de même coût. Pour le backtracking, on ne sait pas fixer
+le travail d'une tâche ni d'un ordre $n$ intermédiaire, donc je ne la définis
+pas : ce serait un faux résultat.
+\end{question}
+
+\begin{question}{Que dit la loi d'Amdahl pour votre projet ?}
+La partie séquentielle (génération des tâches, réduction, démarrage) est très
+faible, mais à \num{1536} cœurs même $0{,}1\,\%$ limiterait l'accélération à
+environ 600. La métrique de Karp--Flatt permet de voir si les pertes viennent
+d'une partie séquentielle fixe ou de surcoûts croissants.
+\end{question}
+
+\section{Questions pièges}
+
+\begin{question}{« Vos résultats ROMEO, où sont-ils ? »}
+Réponse honnête et directe : ROMEO était en panne. Je n'ai pas inventé de
+mesures : les figures portent toutes l'étiquette de la machine locale. Tout
+est prêt pour ROMEO (une commande), et j'explique ce que j'attends et
+pourquoi. \textbf{Ne jamais présenter une extrapolation comme une mesure.}
+\end{question}
+
+\begin{question}{« Votre speedup local est supérieur à 4 avec 4 cœurs performance, c'est impossible ? »}
+Non : à 8 threads, les 4 cœurs efficacité calculent aussi ; ils sont plus
+lents mais pas nuls. L'accélération peut donc dépasser 4 sans dépasser
+$4+4\rho$.
+\end{question}
+
+\begin{question}{« Si on double les cœurs, le temps est-il divisé par deux ? »}
+Seulement si le travail se découpe en assez de tâches équilibrées et si la
+partie séquentielle est négligeable. Avec 7 tâches ($d=1$), 8 ou 16 threads
+donnent le même temps : la plus grosse tâche fixe la durée.
+\end{question}
+
+\begin{question}{« L'hybride est toujours meilleur que MPI pur, non ? »}
+Pas nécessairement. Ici, MPI pur ne communique presque pas ; l'hybride réduit
+le nombre de processus et de copies de la liste de tâches, mais ajoute la
+gestion des threads. Le gain dépend du nombre de nœuds : c'est précisément ce
+que la campagne ROMEO mesure. Sur une machine, je n'observe pas de gain
+significatif.
+\end{question}
+
+\begin{question}{« Votre test compare à OEIS : et si vous aviez recopié une valeur fausse ? »}
+Trois vérifications indépendantes : énumération explicite pour les petits $n$,
+valeurs publiées, et accord entre deux algorithmes sans code commun jusqu'à
+$n=16$. Une erreur de recopie ferait échouer l'accord backtracking/Godfrey.
+J'ai aussi relu les valeurs sur le site de l'OEIS.
+\end{question}
+
+\begin{question}{« Pourquoi pas de GPU ? »}
+Choix de périmètre, assumé : le module porte sur la parallélisation CPU
+(OpenMP, MPI) et je ne pouvais pas tester CUDA sur ma machine. Godfrey est un
+excellent candidat GPU (régulier, sans branchement) : c'est la première
+perspective.
+\end{question}
+
+\section{Erreurs classiques à éviter}
+
+\begin{itemize}
+  \item Dire « le bitset réduit la complexité » : il réduit le coût par nœud,
+    pas le nombre de nœuds.
+  \item Calculer l'accélération par rapport à la version parallèle sur 1 thread.
+  \item Présenter les mesures locales comme des mesures ROMEO, ou une estimation
+    comme une mesure.
+  \item Dire « parfaitement scalable » sans montrer l'efficacité.
+  \item Confondre scalabilité forte (taille fixe) et faible (taille par cœur fixe).
+  \item Oublier de dire pourquoi la moyenne n'est pas utilisée.
+  \item Lire trop de texte sur les diapositives : elles sont faites pour être
+    commentées, le détail est dans le rapport.
+  \item Dépasser le temps sur la partie mathématique : la preuve de Godfrey ne
+    se fait au tableau que si on la demande.
+  \item Répondre « je ne sais pas » sans proposer de piste : dire ce que l'on
+    mesurerait pour le savoir.
+\end{itemize}
+
+\section{Antisèche des chiffres}
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Temps v0, $n=12$ & \valTVZeroNOneTwo~s \\
+Temps v3, $n=12$ & \valTVThreeNOneTwo~s \\
+Gain v0 → v3, $n=12$ & $\times$\valSpeedupVThreeNOneTwo \\
+Nœuds v0 / v3 / v4, $n=12$ & \valNodesVZeroNOneTwo{} / \valNodesVThreeNOneTwo{} / \valNodesVFourNOneTwo \\
+Temps v3 / v4 / Godfrey, $n=15$ & \valTVThreeNOneFive{} / \valTVFourNOneFive{} / \valTGodfreyNOneFive~s \\
+OpenMP, $n=\valompN$, \valompThreads{} threads, \code{dynamic} & \valOmpTDynamic~s (accélération \valOmpSDynamic) \\
+OpenMP \code{static} : déséquilibre & \valOmpImbStatic \\
+CV médian ($>$ 50 ms) & \valmedianCVlong\,\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}

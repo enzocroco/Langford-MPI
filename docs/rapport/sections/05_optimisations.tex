@@ -1,0 +1,182 @@
+\section{Optimisations algorithmiques}
+\label{sec-optimisations}
+
+\subsection{Plateau en masque de bits (v3)}
+\label{sec-bitmask}
+
+Avec $2n\le 64$ cases, tout le plateau tient dans un entier \code{uint64\_t}
+\code{occ} dont le bit $i$ vaut 1 si la case $i$ est occupée. La valeur $k$
+peut commencer en $i$ si les bits $i$ et $i+k+1$ sont nuls et si
+$i+k+1<2n$. Ces trois conditions se calculent pour \emph{toutes} les
+positions à la fois :
+\begin{equation}
+  \mathit{cand} = \overline{\mathit{occ}} \;\wedge\; \overline{(\mathit{occ} \gg (k+1))}
+  \;\wedge\; \mathit{valid}_k,
+  \label{eq-cand}
+\end{equation}
+où $\mathit{valid}_k = 2^{2n-k-1}-1$ garde les positions dont la seconde case
+reste sur le plateau. Le décalage aligne la case $i+k+1$ sur le bit $i$ :
+après lui, le bit $i$ indique si la seconde case est occupée
+(\cref{fig-bitmask}). On parcourt ensuite les bits à 1 de \code{cand} avec
+\code{std::countr\_zero} (instruction \code{tzcnt}/\code{rbit+clz}), et
+\code{cand \&= cand-1} efface le bit traité.
+
+\begin{figure}[ht]
+  \centering
+  \begin{tikzpicture}[b/.style={draw=chpsInkSoft,minimum size=5.5mm,font=\footnotesize\ttfamily,inner sep=0}]
+    \def\occ{0,1,0,0,1,0,0,0}
+    \def\sh{0,1,0,0,0,0,0,0}
+    \def\cnd{1,0,1,1,0,0,0,0}
+    \node[anchor=east,font=\small] at (-0.3,0) {\code{occ}};
+    \node[anchor=east,font=\small] at (-0.3,-0.7) {\code{occ >> 3}};
+    \node[anchor=east,font=\small] at (-0.3,-1.4) {$\mathit{valid}_2$};
+    \node[anchor=east,font=\small] at (-0.3,-2.1) {\code{cand}};
+    \foreach \v [count=\i] in \occ {\ifnum\v=1 \def\f{chpsInkSoft!30}\else\def\f{white}\fi \node[b,fill=\f] at (\i*0.55,0) {\v};}
+    \foreach \v [count=\i] in \sh  {\node[b] at (\i*0.55,-0.7) {\v};}
+    \foreach \v [count=\i] in {1,1,1,1,1,0,0,0} {\node[b] at (\i*0.55,-1.4) {\v};}
+    \foreach \v [count=\i] in \cnd {\ifnum\v=1 \def\f{chpsBlue!25}\else\def\f{white}\fi \node[b,fill=\f] at (\i*0.55,-2.1) {\v};}
+    \foreach \i in {0,...,7} {\node[font=\tiny,color=chpsInkSoft] at (\i*0.55+0.55,0.45) {\i};}
+    \node[anchor=west,font=\small,text width=6.3cm] at (5.0,-1.0)
+      {$n=4$, valeur $k=2$ à placer, cases 1 et 4 occupées. Les candidats sont
+       $i=0$ (cases 0 et 3), $i=2$ (cases 2 et 5) et $i=3$ (cases 3 et 6).};
+  \end{tikzpicture}
+  \caption{Calcul simultané des positions possibles d'une valeur (bit 0 à gauche).}
+  \label{fig-bitmask}
+\end{figure}
+
+v3 visite exactement le même arbre que v2 (les tests le vérifient), mais
+chaque nœud coûte beaucoup moins cher : plus de boucle sur les cases ni
+d'accès mémoire au tableau, l'état tient dans un registre et la récursion
+passe le plateau par valeur. Le \cref{lst-kernel} montre le noyau, partagé
+par toutes les versions parallèles.
+
+\begin{lstlisting}[caption={Noyau de recherche v3 (\code{include/langford/kernel.hpp}).},label={lst-kernel}]
+template <class Stats>
+Count search(const Problem& P, std::uint64_t occ, int k, Stats& stats) {
+    stats.node();                       // vide si les statistiques sont désactivées
+    if (k == 0) return 1;
+    std::uint64_t cand = ~occ & ~(occ >> (k + 1)) & P.valid[k];
+    Count c = 0;
+    while (cand) {
+        const int i = std::countr_zero(cand);   // premier candidat
+        cand &= cand - 1;                       // on l'efface
+        c += search(P, occ | (1ULL << i) | (1ULL << (i + k + 1)), k - 1, stats);
+    }
+    return c;
+}
+\end{lstlisting}
+
+Le paramètre de patron \code{Stats} vaut \code{NoStats} (méthode vide) pour
+les mesures de temps et \code{NodeStats} (un compteur) pour mesurer la taille
+de l'arbre : le compteur disparaît entièrement à la compilation quand il
+n'est pas demandé.
+
+\subsection{Recherche par position (v4) : une hypothèse réfutée}
+\label{sec-v4}
+
+Une autre formulation classique place, à chaque étape, une valeur sur la case
+libre la plus à gauche : comme toutes les cases précédentes sont pleines, cette
+case porte forcément la \emph{première} occurrence d'une valeur. En gardant le
+masque des cases libres décalé pour que cette case soit le bit 0, les valeurs
+possibles s'obtiennent en une opération : \code{(free >> 2) \& unused}. Je
+m'attendais à un arbre plus petit, car chaque niveau « remplit » le plateau de
+gauche à droite sans laisser de trou.
+
+Les mesures disent le contraire : v4 visite plus de nœuds que v3 et est plus
+lente pour tous les $n$ mesurés (\cref{tab-seq-nodes,tab-seq-time}).
+L'explication est l'argument de la section précédente : au début de la
+recherche, la case la plus à gauche peut recevoir presque n'importe quelle
+valeur, donc les premiers niveaux sont larges ; en plaçant d'abord la valeur
+$n$, v3 commence au contraire par les niveaux les plus étroits. v4 est
+conservée dans le dépôt comme résultat négatif documenté.
+
+\subsection{Optimisations de la méthode de Godfrey}
+\label{sec-opt-godfrey}
+
+La boucle principale fait, à chaque pas de Gray, $n$ mises à jour
+\eqref{eq-majgray} puis le produit des $n$ facteurs $S_k$ en 128 bits. Le
+profil des coûts a guidé trois modifications, mesurées une par une
+(\cref{tab-godfrey-opt}).
+
+\paragraph{Produits groupés en 64 bits.}
+Une multiplication 128 bits coûte plusieurs instructions sur une machine 64
+bits. Or $|S_k|\le 2n-k-1$, le nombre de termes de la somme \eqref{eq-Sk}. On
+peut donc regrouper les facteurs consécutifs tant que le produit des bornes
+reste inférieur à $2^{63}$ : le produit d'un groupe est \emph{garanti} sans
+dépassement en arithmétique signée 64 bits. Pour $n=15$, les bornes vont de
+28 à 14 et deux groupes suffisent, soit une seule multiplication 128 bits par
+pas au lieu de quinze. Les groupes sont calculés une fois au début.
+
+\paragraph{Suppression du branchement.}
+La version de référence sort de la boucle dès qu'un $S_k$ est nul. Ce test
+est imprévisible ($S_k$ s'annule souvent, mais pas régulièrement) et coûte
+une erreur de prédiction de branchement fréquente. Sans le test, un facteur
+nul annule simplement le produit.
+
+\paragraph{Accès contigus.}
+La mise à jour lit $x_{j-k-1}$ (adresses décroissantes) et $x_{j+k+1}$
+(croissantes). Une copie miroir de $x$, tenue à jour, rend les deux accès
+croissants et la boucle vectorisable.
+
+\begin{table}[ht]
+  \centering
+  \caption{Optimisations successives de la méthode de Godfrey, $n=15$, poste de
+    développement (journal \code{docs/notes/journal\_optimisations.md}, une
+    exécution par variante, sauf la ligne de référence et la version finale, mesurées en
+    campagne).}
+  \label{tab-godfrey-opt}
+  \begin{tabular}{lrl}
+    \toprule
+    Variante & temps (s) & effet \\
+    \midrule
+    Référence (produit 128 bits par facteur, sortie si $S_k=0$) & \valTGodfreyrefNOneFive & -- \\
+    + produits groupés en 64 bits & 6,15 & $-17\,\%$ \\
+    + copie miroir (accès contigus) & 6,0 & dans le bruit \\
+    + produit sans branchement (version finale) & \valTGodfreyNOneFive & $-18\,\%$ \\
+    + quatre accumulateurs indépendants & 5,5 & \emph{plus lent}, abandonné \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+La dernière ligne illustre un autre résultat négatif : couper la chaîne de
+multiplications en quatre accumulateurs indépendants devait exposer du
+parallélisme d'instructions, mais le compilateur réordonnait déjà le calcul et
+la version manuelle est plus lente. Elle a été retirée.
+
+\subsection{Bilan des optimisations séquentielles}
+
+Le \cref{tab-seq-time} donne les temps médians et le \cref{tab-seq-nodes} la
+taille des arbres explorés. La \cref{fig-seq-ablation} résume l'effet de
+chaque version à $n=12$, la \cref{fig-seq-time} la croissance avec $n$.
+
+\begin{table}[ht]
+  \centering
+  \caption{Temps séquentiel médian (s, sauf m = ms et \textmu{} = \textmu s) sur le poste de
+    développement. Cinq répétitions par case.}
+  \label{tab-seq-time}
+  \input{\tabdir tab_seq_time}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \caption{Nombre de nœuds visités par le backtracking.}
+  \label{tab-seq-nodes}
+  \input{\tabdir tab_seq_nodes}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{seq_ablation}
+  \caption{Effet de chaque version à $n=12$ : temps médian (gauche, gain par
+    rapport à v0) et nœuds visités (droite). Échelles logarithmiques.}
+  \label{fig-seq-ablation}
+\end{figure}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{seq_time_vs_n}
+  \caption{Temps séquentiel en fonction de l'ordre $n$ (échelle logarithmique).}
+  \label{fig-seq-time}
+\end{figure}
+
+\input{sections/05b_bilan_seq}

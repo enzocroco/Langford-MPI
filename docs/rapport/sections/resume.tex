@@ -1,0 +1,34 @@
+Ce projet étudie le dénombrement des suites de Langford $\Lang{n}$. Cinq
+versions de backtracking sont comparées, du parcours naïf à une recherche
+sur masque de 64~bits qui exploite la symétrie miroir, ainsi que la méthode
+algébrique de Godfrey, de complexité $O(n\,4^n)$. Le backtracking le plus
+rapide est environ cinquante fois plus rapide que la version naïve à
+$n=12$ ; une version « par position », pourtant attendue plus efficace, se
+révèle plus lente, et la méthode de Godfrey devient la plus rapide dès
+$n=15$. Les deux algorithmes sont parallélisés avec OpenMP, MPI et une
+approche hybride. Pour le backtracking, dont la charge est irrégulière, le
+facteur décisif est la granularité : avec trop peu de tâches, aucune stratégie
+n'équilibre la charge ; avec assez de tâches, une distribution cyclique sans
+communication est presque équilibrée, et l'équilibrage dynamique (boucle
+\texttt{dynamic}, compteur atomique MPI-3) ne paie que si son coût par tâche
+est amorti. Pour la méthode de Godfrey, un découpage statique suffit.
+Toutes les mesures sont répétées et leur dispersion est rapportée. Les
+scripts SLURM pour le supercalculateur ROMEO sont fournis ; ROMEO étant
+indisponible, les mesures présentées proviennent d'un poste de travail à
+huit cœurs.
+
+\medskip\noindent\textbf{Abstract.}
+This project counts Langford pairings $\Lang{n}$. Five backtracking versions
+are compared, from a naive search to a 64-bit mask search that exploits the
+mirror symmetry, together with Godfrey's algebraic method, whose cost is
+$O(n\,4^n)$. The fastest backtracking is about fifty times faster than the
+naive one at $n=12$; a position-driven variant, expected to be better, is
+slower, and Godfrey's method becomes the fastest from $n=15$. Both
+algorithms are parallelised with OpenMP, MPI and a hybrid scheme. For the
+irregular backtracking, granularity is the deciding factor: with too few tasks
+no strategy balances the load, while with enough tasks a communication-free
+cyclic distribution is almost balanced and dynamic balancing (dynamic loops,
+an MPI-3 atomic counter) only pays off when its per-task cost is amortised.
+For Godfrey's method a static split is enough. Every measurement is repeated and its
+spread reported. SLURM scripts for the ROMEO supercomputer are provided; as
+ROMEO was unavailable, the measurements come from an eight-core workstation.

@@ -1,0 +1,75 @@
+\section{Reproduction complète}
+\label{sec-reproduction}
+
+\begin{lstlisting}[style=chpsbash]
+# Compilation et tests (Linux, GCC + Open MPI)
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+(cd build && ctest --output-on-failure)
+
+# Campagnes locales réduites, puis traitement
+BIN_DIR=$PWD/build scripts/benchmarks/run_local.sh
+python3 scripts/plots/process.py
+python3 scripts/plots/tables.py --machine local-darwin-arm64
+python3 scripts/plots/plots.py  --machine local-darwin-arm64
+
+# Campagnes ROMEO
+ROMEO_ACCOUNT=<projet> scripts/slurm/submit_all.sh --with-showcase
+
+# Documents
+cd docs/rapport && latexmk -pdf rapport_CHPS701.tex
+\end{lstlisting}
+
+\section{Format des résultats}
+\label{sec-format}
+
+Chaque exécution produit une ligne CSV :
+\begin{center}
+\small\ttfamily machine,impl,algo,strategy,n,procs,threads,depth,chunk,rep,time\_s,\\
+count,expected,valid,nodes,tasks,imbalance
+\end{center}
+\code{impl} vaut \code{seq}, \code{omp}, \code{mpi} ou \code{hybrid} ;
+\code{count} est le nombre de solutions obtenu, \code{expected} la valeur
+publiée et \code{valid} leur égalité ; \code{nodes} est le nombre de nœuds
+visités (0 si non compté) ; \code{tasks} le nombre de tâches générées ;
+\code{imbalance} le déséquilibre $\lambda$ du temps actif.
+
+\section{Organisation du dépôt}
+
+\begin{lstlisting}[style=chpsbash]
+include/langford/   kernel.hpp (noyau v3, tâches), godfrey.hpp, sequential.hpp,
+                    parallel.hpp (statistiques), bench.hpp (CLI, CSV)
+src/core/           sequential.cpp (v0-v4), godfrey.cpp, tasks.cpp
+src/openmp/ src/mpi/ src/hybrid/ src/sequential/   exécutables
+tests/              test_sequential.cpp, test_openmp.cpp (+ tests MPI dans CMake)
+scripts/benchmarks/ campagnes ; scripts/slurm/ jobs ROMEO ; scripts/plots/ traitement
+results/raw/ results/processed/ figures/<machine>/   données et figures
+docs/               rapport, guide, présentation, préparation de l'oral
+\end{lstlisting}
+
+\section{Méthode de Godfrey : extrait du code}
+
+\begin{lstlisting}[caption={Boucle principale de Godfrey (\code{src/core/godfrey.cpp}).},label={lst-godfrey}]
+Wide sum = term();
+for (std::uint64_t t = begin + 1; t < end; ++t) {
+    const int i = std::countr_zero(t) + 2;  // coordonnée x_i qui change
+    const int j = pad + i;                  // x_{i+d} = x[j + d]
+    const int r = pad + m + 1 - i;          // x_{i-d} = xr[r + d] (copie miroir)
+    const int v2 = 2 * x[j];
+    for (int k = 1; k <= n; ++k) S[k] -= v2 * (xr[r + k + 1] + x[j + k + 1]);
+    x[j] = -x[j];
+    xr[r] = -xr[r];
+    sign = -sign;                           // prod x_i change de signe
+    sum += term();                          // prod_k S_k modulo 2^128
+}
+\end{lstlisting}
+
+\section{Déclaration d'utilisation de l'intelligence artificielle}
+
+Un assistant d'intelligence artificielle a été utilisé comme support pour
+comprendre les technologies employées (OpenMP, MPI, SLURM, Spack), les
+formules mathématiques (méthode de Godfrey, lois d'Amdahl et de Gustafson,
+métrique de Karp--Flatt) et leur application au problème. Les mesures
+présentées ont été produites par les programmes du dépôt ; leur
+interprétation et les choix techniques ont été vérifiés et sont assumés par
+l'auteur.

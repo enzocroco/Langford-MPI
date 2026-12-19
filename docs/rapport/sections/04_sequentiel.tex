@@ -1,0 +1,95 @@
+\section{Implémentation séquentielle}
+\label{sec-sequentiel}
+
+\subsection{Organisation du code}
+
+Le code est écrit en \cpp{}20 et compilé avec CMake. Les solveurs séquentiels
+forment une bibliothèque statique (\code{langford\_core}) partagée par les
+quatre exécutables (séquentiel, OpenMP, MPI, hybride) et par les tests. Chaque
+version est une fonction \code{SolveResult solve\_vX(int n, bool stats)} qui
+renvoie le nombre de solutions et, sur demande, le nombre de nœuds visités.
+Les versions intermédiaires sont conservées dans le dépôt pour que chaque
+optimisation puisse être mesurée isolément (\cref{tab-versions}).
+
+\begin{table}[ht]
+  \centering
+  \caption{Versions séquentielles. Chaque version ajoute une seule idée à la précédente.}
+  \label{tab-versions}
+  \begin{tabularx}{\linewidth}{lX}
+    \toprule
+    Version & Principe \\
+    \midrule
+    v0 & backtracking sur les valeurs $1,2,\dots,n$, plateau stocké dans un tableau d'entiers \\
+    v1 & mêmes structures, valeurs placées de $n$ à $1$ (les plus contraintes d'abord) \\
+    v2 & v1 + symétrie miroir cassée sur la valeur $n$ (\cref{sec-symetrie}) \\
+    v3 & v2 avec un plateau codé sur un entier de 64 bits et des candidats calculés par opérations bit à bit \\
+    v4 & variante « par position » : on remplit toujours la case libre la plus à gauche \\
+    Godfrey réf. & méthode algébrique, produits en arithmétique 128 bits (\cref{sec-godfrey}) \\
+    Godfrey opt. & même méthode, produits groupés en 64 bits et sans branchement (\cref{sec-opt-godfrey}) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Backtracking de référence (v0)}
+
+Le backtracking construit la suite par décisions successives et revient en
+arrière dès qu'une décision mène à une impasse (\cref{alg-bt}). Dans v0, la
+décision de profondeur $k$ est la position de départ de la valeur $k$ ; le
+plateau est un \code{std::vector<int>} de $2n$ cases, alloué une seule fois et
+modifié en place (placement puis retrait), si bien qu'aucune allocation n'a
+lieu pendant la recherche.
+
+\begin{algorithm}[ht]
+  \caption{Backtracking par valeurs (v0 : $k$ croissant, v1 : $k$ décroissant).}
+  \label{alg-bt}
+  \begin{algorithmic}[1]
+    \Function{Compter}{$k$}
+      \If{toutes les valeurs sont placées} \Return 1 \EndIf
+      \State $c\gets 0$
+      \For{$i = 0$ \textbf{à} $2n-k-2$}
+        \If{$\mathit{case}[i]$ et $\mathit{case}[i+k+1]$ sont libres}
+          \State placer $k$ en $i$ et $i+k+1$
+          \State $c \gets c + {}$\Call{Compter}{valeur suivante}
+          \State retirer $k$
+        \EndIf
+      \EndFor
+      \State \Return $c$
+    \EndFunction
+  \end{algorithmic}
+\end{algorithm}
+
+Cette version compte chaque solution deux fois (elle et son miroir) ; le
+résultat est divisé par deux.
+
+\subsection{Ordre des décisions (v1) et symétrie (v2)}
+
+L'ordre dans lequel on place les valeurs ne change pas le résultat, mais
+change beaucoup la taille de l'arbre. La valeur $n$ n'a que $n-1$ positions
+possibles, la valeur 1 en a $2n-2$. En commençant par les grandes valeurs, les
+premiers niveaux de l'arbre ont peu de branches et les conflits apparaissent
+plus tôt : c'est l'heuristique classique « la variable la plus contrainte
+d'abord ». v2 ajoute la restriction de la \cref{sec-symetrie} au premier
+niveau, ce qui divise l'arbre par deux environ.
+
+\subsection{Validation}
+\label{sec-validation}
+
+Les tests (\code{tests/}, exécutés par CTest) vérifient l'exactitude de trois
+façons indépendantes :
+\begin{enumerate}
+  \item \textbf{Énumération explicite} pour $n\le 11$ : toutes les suites sont
+    produites, chacune est vérifiée par une fonction \code{is\_langford}
+    indépendante du solveur ; on contrôle qu'elles sont distinctes, qu'aucune
+    n'est un palindrome et que le miroir de chacune est présent.
+  \item \textbf{Valeurs publiées} : chaque solveur, séquentiel ou parallèle,
+    doit retrouver le \cref{tab-valeurs}. Chaque exécution des campagnes de
+    mesure le vérifie aussi (colonne \code{valid} des CSV) ; le script de
+    traitement refuse toute mesure invalide.
+  \item \textbf{Algorithmes indépendants} : le backtracking et la méthode de
+    Godfrey ne partagent aucun code ; leur accord jusqu'à $n=16$ (et
+    $n=19$ pour Godfrey) est une vérification forte.
+\end{enumerate}
+Les versions parallèles sont testées pour toutes les stratégies, avec 1 à 8
+threads et 1 à 4 processus MPI, y compris lorsqu'il y a plus de threads que
+de tâches. Les sanitizers (AddressSanitizer, UBSan) sont disponibles par une
+option CMake.

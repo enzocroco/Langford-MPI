@@ -1,0 +1,57 @@
+\section{OpenMP dans le projet}
+
+\subsection{Le modèle}
+
+\begin{intuition}
+Le programme est séquentiel ; arrivé à une région \code{parallel}, il se
+dédouble en une équipe de threads (\emph{fork}), qui se rejoignent à la fin
+(\emph{join}). On annote le code avec des \code{\#pragma} : sans OpenMP, ils
+sont ignorés et le code reste correct en séquentiel.
+\end{intuition}
+
+\begin{lstlisting}[caption={Boucle sur les tâches (\code{src/openmp/omp\_solver.cpp}), simplifiée.}]
+Count twice = 0;
+#pragma omp parallel reduction(+ : twice)
+{
+    WorkerStats local;                      // statistiques privées
+    #pragma omp for schedule(runtime) nowait
+    for (long long t = 0; t < ntasks; ++t) {
+        twice += search(P, tasks[t], st);   // somme privée à chaque thread
+        ...
+    }
+    ws[omp_get_thread_num()] = local;       // une écriture par thread
+}
+\end{lstlisting}
+
+\begin{itemize}
+  \item \code{reduction(+:twice)} : copie privée par thread, additionnée à la
+    fin ;
+  \item \code{schedule(runtime)} : la politique est choisie à l'exécution par
+    \code{omp\_set\_schedule}, ce qui permet de comparer les stratégies avec le
+    même binaire ;
+  \item \code{nowait} : pas de barrière après la boucle, chacun enregistre ses
+    statistiques dès qu'il a fini (la barrière de fin de région suffit).
+\end{itemize}
+
+\subsection{Les politiques d'ordonnancement}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+\code{static} & $N/p$ tâches contiguës par thread, décidé d'avance. Zéro coût, mais les tâches voisines dans l'arbre ont des tailles corrélées : déséquilibre. \\
+\code{static,1} & distribution « en tourniquet » : tâche $i$ au thread $i\bmod p$. Mélange gros et petits sous-arbres, toujours sans coût. \\
+\code{dynamic,c} & un compteur partagé ; chaque thread prend $c$ tâches quand il a fini. Équilibre automatiquement, une opération atomique par paquet. \\
+\code{guided} & paquets de plus en plus petits : gros paquets au début (peu de coût), petits à la fin (bon équilibre). \\
+\code{task} & création récursive de tâches, file par thread et vol de travail par le runtime~\cite{blumofe1999}. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Placement des threads}
+
+\code{OMP\_PLACES=cores} et \code{OMP\_PROC\_BIND=close} fixent chaque thread
+sur un cœur, les uns à côté des autres. \code{spread} les étale sur toute la
+machine (les deux processeurs d'un nœud ROMEO). Fixer les threads évite qu'ils
+migrent d'un cœur à l'autre et perdent leur cache. Le noyau ne lit presque pas
+la mémoire, donc on s'attend à peu de différence : la campagne ROMEO compare
+\code{close} et \code{spread} à 48 et 96 threads pour le vérifier.

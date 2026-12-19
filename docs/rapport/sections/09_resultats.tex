@@ -1,0 +1,250 @@
+\section{Résultats et analyse des performances}
+\label{sec-resultats}
+
+\begin{attention}[ — portée des mesures]
+Toutes les mesures de cette section ont été faites sur le poste de
+développement (Apple M3, 4 cœurs performance + 4 cœurs efficacité,
+\cref{sec-protocole}). Elles sont réelles et vérifiées, mais à huit cœurs
+hétérogènes. Les explications marquées « hypothèse » n'ont pas été vérifiées
+par une expérience dédiée.
+\end{attention}
+
+Les résultats séquentiels ont été présentés en \cref{sec-optimisations}. Cette
+section analyse les versions parallèles : la référence $T_{\mathrm{seq}}$ est
+v3 (\valTVThreeNOneFive~s à $n=15$) pour le backtracking et Godfrey optimisé
+(\valTGodfreyNOneFive~s à $n=15$, \valTGodfreyNOneSix~s à $n=16$) pour la méthode
+algébrique.
+
+\subsection{Scalabilité forte avec OpenMP}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{omp_strong_scaling}
+  \caption{Scalabilité forte OpenMP à $n=15$ : temps, accélération et efficacité.
+    Backtracking : boucle \code{dynamic}, profondeur 5 ; Godfrey : découpage statique.}
+  \label{fig-omp-strong}
+\end{figure}
+
+La \cref{fig-omp-strong} montre deux régimes.
+\begin{itemize}
+  \item \textbf{Jusqu'à 4 threads}, l'accélération est proche de l'idéal pour le
+    backtracking ($S(2)=1{,}92$, $S(4)=3{,}58$, efficacité 0,90) et un peu en
+    dessous pour Godfrey ($S(4)=3{,}28$, efficacité 0,82).
+  \item \textbf{De 4 à 8 threads}, l'efficacité chute (0,64 pour le backtracking,
+    0,52 pour Godfrey). Les 4 threads supplémentaires s'exécutent sur des cœurs
+    efficacité, plus lents : le gain de $S(4)$ à $S(8)$ ($\times1{,}44$ pour le
+    backtracking) mesure en réalité leur vitesse relative, autour de 0,4 fois celle
+    d'un cœur performance. Avec 8 threads, on atteint $S=\valBestOmpVThreeNOneFive$
+    pour le backtracking et $S=\valBestOmpGodfreyNOneFive$ pour Godfrey.
+\end{itemize}
+
+\paragraph{Diagnostic de Karp--Flatt.} La fraction séquentielle apparente
+(\cref{eq-karpflatt}, \cref{fig-karp-flatt}) du backtracking reste stable
+autour de 4\,\% entre 2 et 4 threads puis double à 8 threads : la perte n'est
+pas une partie séquentielle fixe, elle apparaît avec les cœurs lents. Pour
+Godfrey, $e(p)$ augmente dès 4 threads (3,5\,\%, puis 7,3\,\%, puis
+13\,\%). Or Godfrey n'a ni génération de tâches ni équilibrage : sa seule
+partie séquentielle est la réduction finale de $p$ sommes, qui ne peut pas
+expliquer cette perte. \emph{Hypothèse} : le noyau de
+Godfrey (multiplications 128 bits en continu) consomme plus d'énergie que celui
+du backtracking, et le processeur, refroidi passivement, réduit sa fréquence
+quand plusieurs cœurs sont chargés. Sur ROMEO, la fréquence d'un nœud est
+gérée différemment ; la campagne \code{03\_omp} permettra de trancher.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.55\linewidth]{omp_karp_flatt}
+  \caption{Fraction séquentielle apparente de Karp--Flatt, OpenMP, $n=15$.}
+  \label{fig-karp-flatt}
+\end{figure}
+
+\subsection{Stratégies d'ordonnancement OpenMP}
+
+\begin{table}[ht]
+  \centering
+  \caption{Stratégies OpenMP, backtracking v3, $n=\valompN$, profondeur
+    \valompDepth{} (\num{110120} tâches), \valompThreads{} threads.}
+  \label{tab-omp}
+  \input{\tabdir tab_omp}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{omp_strategies}
+  \caption{Stratégies OpenMP à profondeur 5 : temps médian (barres d'erreur :
+    écart interquartile) et déséquilibre du temps actif.}
+  \label{fig-omp-strategies}
+\end{figure}
+
+Avec \num{110120} tâches pour 8 threads (\cref{tab-omp,fig-omp-strategies}),
+les cinq stratégies donnent des temps proches : de \valOmpTDynamic~s
+(\code{dynamic}) à \valOmpTGuided~s (\code{guided}). Ces écarts sont du même
+ordre que la dispersion des mesures (CV de 1 à 16\,\%) : \emph{on ne peut pas
+classer les stratégies à cette granularité sur cette machine}. Le déséquilibre
+du temps actif confirme pourtant l'analyse de la \cref{sec-openmp} : il vaut
+\valOmpImbStatic{} en \code{static} et \valOmpImbCyclic{} en cyclique, contre
+1,00 pour les stratégies dynamiques. Avec beaucoup de petites tâches, même un
+découpage statique est presque équilibré, parce que chaque bloc contient
+assez de tâches pour que leurs écarts se compensent.
+
+\subsection{Granularité}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{omp_granularity}
+  \caption{Effet de la profondeur de découpe $d$ (nombre de tâches) à 8 threads, $n=15$.}
+  \label{fig-granularity}
+\end{figure}
+
+La \cref{fig-granularity} montre le vrai rôle de l'équilibrage :
+\begin{itemize}
+  \item \textbf{$d=1$ (7 tâches)} : un thread reste sans travail et la plus
+    grosse tâche impose la durée ; le déséquilibre dépasse 1,3 pour les deux
+    stratégies et \code{dynamic} n'y peut rien. Le temps de \code{dynamic} est
+    en outre très dispersé (CV 42\,\%) : selon qu'une grosse tâche tombe sur un
+    cœur performance ou efficacité, les trois exécutions ont duré 4,8, 6,1 et
+    10,6~s.
+  \item \textbf{$d=2$ (91 tâches) et au-delà} : le déséquilibre tombe sous
+    1,04. \code{dynamic} atteint 1,00 dès $10^3$ tâches, \code{static} reste
+    entre 1,01 et 1,03.
+  \item \textbf{$d=7$ (5,8 millions de tâches)} : le temps remonte légèrement
+    (\SI{3.7}{\second} contre \SI{3.3}{\second} à $d=5$) ; la génération et le
+    stockage de 93~Mo de tâches commencent à coûter.
+\end{itemize}
+La profondeur 5 est le meilleur compromis mesuré pour 8 threads. Sur ROMEO, avec
+192 threads, le nombre de tâches par thread est divisé par 24 : il faudra
+probablement descendre d'un ou deux niveaux, ce que mesure la campagne
+\code{03\_omp}.
+
+\subsection{Distributions MPI}
+
+\begin{table}[ht]
+  \centering
+  \caption{Distributions MPI, backtracking v3, $n=\valmpiN$, profondeur 5,
+    paquets d'une tâche. Temps médian (s) et déséquilibre entre processus.}
+  \label{tab-mpi}
+  \small
+  \input{\tabdir tab_mpi}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{mpi_strategies}
+  \caption{Distributions MPI en fonction du nombre de processus.}
+  \label{fig-mpi}
+\end{figure}
+
+Le \cref{tab-mpi} et la \cref{fig-mpi} donnent un classement net, qui ne
+correspond pas entièrement à l'hypothèse de la \cref{tab-strat-theorie}.
+\begin{itemize}
+  \item \textbf{Blocs} : le déséquilibre atteint \valMpiImbBlockPFour{} dès 4
+    processus. Les tâches voisines dans l'arbre partagent les mêmes premières
+    décisions et ont des tailles corrélées : un bloc contigu concentre des
+    sous-arbres lourds. C'est la plus lente des distributions.
+  \item \textbf{Cyclique} : sans aucun message, le déséquilibre reste sous
+    1,02, et c'est la distribution la plus rapide à 4 et 8 processus
+    (\valMpiTCyclicPEight~s à 8 processus, accélération 4,94).
+  \item \textbf{Compteur RMA} : parfaitement équilibré (1,00), mais 7 à 11\,\%
+    plus lent que le cyclique. Avec des paquets d'une tâche, chaque processus
+    fait des dizaines de milliers d'appels \code{MPI\_Fetch\_and\_op} suivis
+    d'un \code{MPI\_Win\_flush}. À 4 processus, l'écart avec le cyclique
+    (\SI{0.56}{\second} pour environ \num{27500} appels par processus) correspond
+    à une vingtaine de microsecondes par appel : ce coût de coordination dépasse
+    le gain d'équilibrage, puisque le cyclique est déjà presque équilibré.
+  \item \textbf{Maître-travailleur} : avec 2 processus, un seul calcule et le
+    temps est celui du séquentiel ; avec 8, 7 travailleurs donnent
+    \valMpiTMasterPEight~s. La perte d'un cœur coûte cher sur une petite machine.
+\end{itemize}
+
+\paragraph{Ce qu'il faut en retenir.} Quand le nombre de tâches est grand
+devant le nombre de processus, une distribution cyclique, gratuite, suffit.
+L'équilibrage dynamique n'est rentable que si son coût par paquet est petit
+devant la durée du paquet : il faut alors grouper les tâches (\code{--chunk}).
+Sur ROMEO, avec 192 à \num{1536} processus, le nombre de tâches par processus
+baisse fortement et le cyclique devrait perdre son avantage ; c'est une
+hypothèse que la campagne \code{04\_mpi} testera.
+
+\subsection{Hybride MPI + OpenMP}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{hybrid_splits}
+  \caption{Découpages processus $\times$ threads à 8 cœurs : backtracking ($n=15$)
+    et Godfrey ($n=16$). La ligne pointillée est MPI pur avec compteur RMA.}
+  \label{fig-hybrid}
+\end{figure}
+
+Sur une seule machine (\cref{fig-hybrid}), le meilleur découpage est
+$1\times8$ (un processus, huit threads : \valBestHybridVThreeNOneFive{}
+d'accélération pour le backtracking), suivi de $8\times1$. Les découpages
+intermédiaires $2\times4$ et $4\times2$ sont 10 à 40\,\% plus lents, pour les
+deux algorithmes. Cette pénalité n'est pas expliquée par le déséquilibre (moins
+de 1,01). \emph{Hypothèse} : macOS ne permet pas de fixer les threads, et les
+processus multithreadés se disputent les cœurs performance. Sur un seul nœud,
+l'hybride n'apporte rien : son intérêt attendu porte sur plusieurs nœuds
+(moins de processus pour les réductions et le compteur), à mesurer sur ROMEO.
+
+\subsection{Comparaison des implémentations}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.72\linewidth]{scaling_comparison}
+  \caption{Accélération par rapport au meilleur séquentiel, pour chaque
+    implémentation (meilleure stratégie à chaque nombre de cœurs).}
+  \label{fig-comparison}
+\end{figure}
+
+Toutes implémentations confondues (\cref{fig-comparison}), OpenMP est le plus
+efficace sur un nœud : mémoire partagée, aucune copie de la liste de tâches,
+aucun message. MPI suit de près pour le backtracking (4,94 contre 5,16 à
+8 cœurs). Pour Godfrey, MPI à 8 processus et $n=16$ atteint
+\valBestMpiGodfreyNOneSix{} contre \valBestOmpGodfreyNOneSix{} pour OpenMP : le seul
+échange est la réduction finale, la différence vient donc de l'exécution des
+processus eux-mêmes et non des communications.
+
+\subsection{Scalabilité faible}
+\label{sec-weak}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{weak_scaling}
+  \caption{Scalabilité faible de Godfrey : $2^{25}$ pas de Gray par processus ($n=16$).}
+  \label{fig-weak}
+\end{figure}
+
+Chaque processus effectue exactement $2^{25}$ pas de Gray, quel que soit leur
+nombre ; le temps idéal est donc constant. L'efficacité faible vaut 0,94 à
+2 processus, 0,72 à 4 et \valweakEff{} à \valweakProcs{} (\cref{fig-weak}).
+Le déséquilibre reste faible (1,08 à 8 processus) : tous les processus
+ralentissent ensemble. Les 4 premiers processus tournent pourtant sur 4 cœurs
+performance identiques, ce qui exclut le seul effet des cœurs efficacité.
+\emph{Hypothèse} : la fréquence du processeur baisse avec le nombre de cœurs
+actifs (le cas à un seul processus profite de la fréquence maximale), et
+macOS répartit les processus entre cœurs performance et efficacité, ce qui
+égalise leurs vitesses vers le bas. Ce résultat illustre une limite de la
+mesure sur poste de travail plutôt qu'une limite de l'algorithme : le calcul ne
+communique qu'une fois, à la fin. La campagne \code{06\_weak} mesurera la
+scalabilité faible de 1 à \num{1536} processus sur des cœurs identiques.
+
+\subsection{Variabilité des mesures}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.5\linewidth]{variability}
+  \caption{Distribution du coefficient de variation par implémentation
+    (configurations de plus de \SI{50}{\milli\second}, au moins 3 répétitions).}
+  \label{fig-variability}
+\end{figure}
+
+Le CV médian est de \valmedianCVlong\,\% pour les configurations de plus de
+\SI{50}{\milli\second} (\cref{fig-variability}). Le séquentiel est très
+stable (CV médian 0,4\,\%) ; les versions parallèles le sont moins (CV
+médian de 3 à 5\,\%), avec quelques configurations au-delà de 10\,\%. Le maximum (\valmaxCVlong\,\%) est la
+boucle \code{dynamic} à 7 tâches, expliquée plus haut. Cette dispersion justifie
+l'usage de la médiane et des répétitions, et interdit de conclure sur des
+écarts inférieurs à environ 10\,\% entre stratégies parallèles sur cette machine.
+
+\paragraph{Mesures non exploitées.} La campagne compare aussi les placements
+\code{OMP\_PROC\_BIND=close} et \code{spread}. macOS ignore le placement des
+threads : les écarts observés relèvent de la dispersion et ne sont pas
+interprétés. Cette comparaison n'a de sens que sur ROMEO.

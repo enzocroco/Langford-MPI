@@ -1,0 +1,101 @@
+\section{Opérations binaires et masques de bits}
+\label{sec-bits}
+
+\subsection{Un plateau dans un entier}
+
+\begin{intuition}
+Un entier de 64 bits, c'est une rangée de 64 interrupteurs. Si le plateau a au
+plus 64 cases, on peut le ranger entièrement dans un seul nombre : bit à 1 =
+case occupée. Le processeur sait alors traiter les 64 cases en une seule
+instruction, au lieu de les parcourir une par une.
+\end{intuition}
+
+Dans le code, \code{occ} est un \code{std::uint64\_t}. Le bit $i$ (de poids
+$2^i$) représente la case $i$. Exemple pour $n=4$ (8 cases), cases 1 et 4
+occupées : $\mathit{occ} = 2^1 + 2^4 = 18$, soit en binaire
+\code{00010010} (on écrit habituellement le bit 0 à droite).
+
+\subsection{Les opérations à connaître}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{l>{\raggedright\arraybackslash}Xl}
+\toprule
+Écriture & Signification & Exemple (8 bits) \\
+\midrule
+\code{a \& b} & ET : 1 si les deux bits sont à 1 & \code{1100 \& 1010 = 1000} \\
+\code{a | b} & OU : 1 si l'un des deux est à 1 & \code{1100 | 1010 = 1110} \\
+\code{\textasciitilde a} & NON : inverse tous les bits & \code{\textasciitilde 00010010 = 11101101} \\
+\code{a >> s} & décalage à droite : le bit $i+s$ arrive en $i$ & \code{00010010 >> 3 = 00000010} \\
+\code{1ULL << i} & un seul bit à 1, en position $i$ & \code{1 << 4 = 00010000} \\
+\code{x \& (x-1)} & efface le bit à 1 le plus bas & \code{01011000} $\to$ \code{01010000} \\
+\code{countr\_zero(x)} & zéros à droite = position du bit le plus bas & \code{countr\_zero(01011000) = 3} \\
+\code{popcount(x)} & nombre de bits à 1 & \code{popcount(01011000) = 3} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\code{ULL} signifie \emph{unsigned long long} : sans lui, \code{1 << 40}
+serait calculé sur 32 bits et donnerait n'importe quoi (comportement
+indéfini en \cpp).
+
+\subsection{La formule des candidats, démontée}
+
+On veut placer la valeur $k$. La position $i$ convient si :
+(a) la case $i$ est libre, (b) la case $i+k+1$ est libre, (c) $i+k+1<2n$.
+\begin{enumerate}
+  \item \code{\textasciitilde occ} : bit $i$ à 1 si la case $i$ est libre → condition (a).
+  \item \code{occ >> (k+1)} : le bit de la case $i+k+1$ est descendu en
+    position $i$. Donc \code{\textasciitilde(occ >> (k+1))} a son bit $i$ à 1 si
+    la case $i+k+1$ est libre → condition (b).
+  \item \code{valid[k]} $=2^{2n-k-1}-1$ : les bits $0$ à $2n-k-2$ à 1 →
+    condition (c). Elle est indispensable, car le décalage fait entrer des 0 par
+    la gauche, que la négation transforme en « libre » par erreur.
+\end{enumerate}
+Le ET des trois donne tous les candidats d'un coup :
+\begin{lstlisting}
+std::uint64_t cand = ~occ & ~(occ >> (k + 1)) & P.valid[k];
+while (cand) {
+    const int i = std::countr_zero(cand);  // position du premier candidat
+    cand &= cand - 1;                      // on le retire de la liste
+    // placer k en i et i+k+1 : occ | (1ULL << i) | (1ULL << (i + k + 1))
+}
+\end{lstlisting}
+
+Exemple numérique : $n=4$, cases 1 et 4 occupées, $k=2$. Écrit avec le bit 0
+à gauche :
+\begin{center}
+\ttfamily
+\begin{tabular}{rl}
+occ            & 0 1 0 0 1 0 0 0 \\
+\textasciitilde occ          & 1 0 1 1 0 1 1 1 \\
+occ >> 3       & 0 1 0 0 0 0 0 0 \\
+\textasciitilde(occ >> 3)    & 1 0 1 1 1 1 1 1 \\
+valid[2]       & 1 1 1 1 1 0 0 0 \\
+\midrule
+cand           & 1 0 1 1 0 0 0 0
+\end{tabular}
+\end{center}
+Les candidats sont $i=0$ (cases 0 et 3), $i=2$ (cases 2 et 5) et $i=3$
+(cases 3 et 6). Vérification : $i=1$ est refusé car la case 1 est prise,
+$i=4$ aussi.
+
+\begin{retenir}
+Le masque ne réduit pas le nombre de nœuds (v2 et v3 visitent exactement le
+même arbre, un test le vérifie). Il réduit le \emph{coût par nœud} : plus de
+boucle sur les cases, plus d'accès mémoire, tout l'état tient dans un registre.
+Gain mesuré à $n=12$ : environ $\times 7$ entre v2 et v3.
+\end{retenir}
+
+\subsection{Pourquoi c'est rapide sur le processeur}
+
+\begin{itemize}
+  \item \code{countr\_zero} se traduit en une instruction (\code{tzcnt} sur
+    x86, \code{rbit}+\code{clz} sur ARM). En \cpp{}20, \code{std::countr\_zero}
+    de \code{<bit>} est portable.
+  \item Le plateau est passé par valeur à l'appel récursif : il n'y a rien à
+    « défaire » au retour, l'ancienne valeur est toujours dans le registre de
+    l'appelant.
+  \item Aucune allocation dynamique pendant la recherche : tout est dans les
+    registres et la pile.
+\end{itemize}

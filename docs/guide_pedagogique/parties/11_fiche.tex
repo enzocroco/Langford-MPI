@@ -1,0 +1,44 @@
+\section{Fiche de révision : vingt idées à savoir expliquer}
+
+\begin{enumerate}
+  \item Une suite de Langford place chaque $k$ en $p$ et $p+k+1$ ; on compte
+    les suites à miroir près.
+  \item Existence ssi $n\equiv0,3\pmod4$ : argument de parité sur la somme des
+    positions ; la réciproque est une construction de Davies (1959).
+  \item Aucune suite n'est un palindrome (la valeur 1 l'interdit), donc on peut
+    diviser par 2.
+  \item Le backtracking coûte au moins $\Lang{n}$, qui croît d'un facteur 8 à
+    12 par ordre admissible : c'est sa limite fondamentale.
+  \item Placer la plus grande valeur d'abord réduit l'arbre (v0 → v1) ; la
+    symétrie le divise encore par deux (v1 → v2).
+  \item Le masque 64 bits ne réduit pas l'arbre mais le coût de chaque nœud
+    (v2 → v3) : même nombre de nœuds, environ 7 fois plus rapide.
+  \item La recherche par position (v4) visite plus de nœuds : ses premiers
+    niveaux sont larges. Hypothèse réfutée par la mesure, et expliquée.
+  \item Godfrey : polynôme dont seuls les placements valides survivent à la
+    somme sur $\{\pm1\}^{2n}$ ; coût $\Theta(n\,2^{2n-1})$, $\times4$ par $n$.
+  \item Le code de Gray change une variable par pas, d'où des mises à jour en
+    $O(1)$ des $S_k$.
+  \item Calcul modulo $2^{128}$ : les débordements intermédiaires sont sans
+    effet tant que le résultat final tient.
+  \item Une tâche = un nœud de l'arbre (16 octets) ; la profondeur $d$ règle
+    la granularité.
+  \item Backtracking = charge irrégulière → équilibrage dynamique. Godfrey =
+    charge régulière → découpage statique.
+  \item \code{reduction} plutôt que \code{atomic} ou \code{critical} pour les
+    sommes ; \code{alignas(64)} contre le faux partage.
+  \item MPI : chaque rang génère la même liste ; on n'échange que des indices.
+  \item Le compteur RMA (\code{MPI\_Fetch\_and\_op}) donne l'équilibrage
+    dynamique sans maître dédié.
+  \item Accélération par rapport au meilleur séquentiel, pas à la version
+    parallèle sur 1 cœur.
+  \item Médiane de 5 répétitions et écart interquartile ; coefficient de
+    variation pour juger la dispersion.
+  \item Amdahl borne l'accélération par $1/f$ ; Gustafson la relance en
+    augmentant la taille ; Karp--Flatt diagnostique l'origine des pertes.
+  \item La scalabilité faible n'a de sens rigoureux que pour Godfrey (nombre de
+    pas fixé par processus) ; pour le backtracking, le travail d'une tâche n'est
+    pas contrôlable.
+  \item Les mesures locales sont réelles mais sur 4+4 cœurs hétérogènes ; les
+    mesures ROMEO sont préparées et à lancer.
+\end{enumerate}

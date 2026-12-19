@@ -1,0 +1,224 @@
+\section{Stratégies de parallélisation}
+\label{sec-parallelisation}
+
+\subsection{Mesures de performance et limites théoriques}
+\label{sec-metriques}
+
+Pour $p$ unités de calcul (threads ou processus), on note $T(p)$ le temps
+d'exécution et $T_{\mathrm{seq}}$ celui de la meilleure version séquentielle
+du même algorithme. On utilise
+\begin{equation}
+  S(p) = \frac{T_{\mathrm{seq}}}{T(p)}, \qquad E(p) = \frac{S(p)}{p}.
+\end{equation}
+L'accélération est mesurée par rapport au code séquentiel, et non par rapport
+à la version parallèle exécutée sur un seul cœur, pour ne pas masquer les
+surcoûts de la parallélisation~\cite{hoefler2015}.
+
+\paragraph{Loi d'Amdahl.} Si une fraction $f$ du travail reste séquentielle,
+\begin{equation}
+  S(p) \le \frac{1}{f + (1-f)/p} \xrightarrow[p\to\infty]{} \frac1f.
+  \label{eq-amdahl}
+\end{equation}
+Avec $f=1\,\%$, l'accélération ne dépasse pas 100 quel que soit $p$~\cite{amdahl1967}.
+Ici, la partie séquentielle est la génération des tâches, la réduction finale
+et le démarrage des threads ou des processus.
+
+\paragraph{Loi de Gustafson.} Si l'on augmente la taille du problème avec
+$p$ en gardant le temps parallèle constant, l'accélération « à taille
+croissante » vaut $S(p) = p - f(p-1)$~\cite{gustafson1988}. C'est le cadre de
+la scalabilité faible (\cref{sec-weak}).
+
+\paragraph{Métrique de Karp--Flatt.} À partir d'une accélération mesurée, la
+fraction séquentielle \emph{effective}
+\begin{equation}
+  e(p) = \frac{1/S(p) - 1/p}{1 - 1/p}
+  \label{eq-karpflatt}
+\end{equation}
+inverse la loi d'Amdahl~\cite{karpflatt1990}. Si $e(p)$ reste constante quand
+$p$ croît, la perte vient d'une vraie partie séquentielle ; si elle augmente,
+elle vient de surcoûts qui croissent avec $p$ (déséquilibre, synchronisation,
+communication).
+
+\paragraph{Déséquilibre de charge.} Chaque thread ou processus mesure son
+\emph{temps actif}, passé dans les noyaux de calcul. Le déséquilibre est
+\begin{equation}
+  \lambda = \frac{\max_w T^{\mathrm{actif}}_w}{\frac1p\sum_w T^{\mathrm{actif}}_w} \ge 1,
+\end{equation}
+$\lambda=1$ signifiant que tous les travailleurs calculent aussi longtemps. Le
+temps parallèle est au moins $\lambda$ fois le temps idéal.
+
+\subsection{Décomposition de l'espace de recherche}
+\label{sec-decomposition}
+
+Les sous-arbres du backtracking sont indépendants : deux branches ne partagent
+aucune donnée modifiable. On fixe les $d$ premières décisions (valeurs $n$,
+$n-1$, \dots, $n-d+1$) en parcourant l'arbre en largeur ; chaque nœud de
+profondeur $d$ devient une \emph{tâche}, décrite par 16 octets : le masque
+d'occupation, la prochaine valeur à placer et le poids de symétrie
+(\cref{fig-decomposition}). La somme des comptes des tâches donne
+$2\Lang{n}$.
+
+\begin{figure}[ht]
+  \centering
+  \begin{tikzpicture}[
+      nd/.style={circle,draw=chpsNavy,fill=white,minimum size=4mm,inner sep=0},
+      tk/.style={circle,draw=chpsNavy,fill=chpsOrange!60,minimum size=4mm,inner sep=0},
+      level distance=9mm, sibling distance=12mm]
+    \node[nd] (r) {}
+      child {node[nd] {} child {node[tk] {}} child {node[tk] {}} child {node[tk] {}}}
+      child {node[nd] {} child {node[tk] {}} child {node[tk] {}}}
+      child {node[nd] {} child {node[tk] {}}}
+      child {node[nd] {} child {node[tk] {}} child {node[tk] {}} child {node[tk] {}}};
+    \node[anchor=west,font=\small] at (3.2,0) {valeur $n$ (symétrie : $p_n\le\lfloor(n-2)/2\rfloor$)};
+    \node[anchor=west,font=\small] at (3.2,-0.9) {valeur $n-1$};
+    \node[anchor=west,font=\small] at (3.2,-1.8) {tâches de profondeur $d=2$};
+    \draw[decorate,decoration={brace,amplitude=4pt,mirror}] (-3.3,-2.2) -- (3.0,-2.2)
+      node[midway,below=5pt,font=\small,text width=8cm,align=center]
+      {sous-arbres indépendants, de tailles très différentes, distribués aux threads ou processus};
+  \end{tikzpicture}
+  \caption{Découpage de l'arbre de recherche en tâches.}
+  \label{fig-decomposition}
+\end{figure}
+
+La profondeur $d$ règle la \emph{granularité} : peu de tâches (petit $d$)
+rendent l'équilibrage impossible, car une seule grosse tâche peut dépasser le
+travail moyen d'un thread ; trop de tâches ajoutent un surcoût de génération,
+de mémoire et d'ordonnancement. Pour $n=15$, on passe de 7 tâches ($d=1$) à
+\num{881792} ($d=6$). Les tailles des sous-arbres varient de plusieurs ordres
+de grandeur : la charge est fortement irrégulière.
+
+Pour la méthode de Godfrey, l'espace à parcourir est l'intervalle des indices
+de Gray $[0, 2^{2n-1})$. Un intervalle $[a,b)$ se traite indépendamment : on
+calcule $x$ et les $S_k$ au point $a$ en $O(n^2)$, puis on avance pas à pas.
+Tous les pas coûtent la même chose, à quelques nanosecondes près : la charge
+est \emph{régulière}, et des intervalles de même longueur ont le même coût.
+
+\subsection{OpenMP}
+\label{sec-openmp}
+
+OpenMP~\cite{openmp52} exploite les cœurs d'un nœud en mémoire partagée. Les
+threads lisent tous la même liste de tâches (en lecture seule, sans
+synchronisation) et accumulent leur compte dans une variable privée réduite à
+la fin (\code{reduction(+:twice)}).
+
+\paragraph{Ordonnancement de boucle.} La boucle sur les tâches utilise
+\code{schedule(runtime)}, ce qui permet de comparer sans recompiler :
+\begin{itemize}
+  \item \code{static} : un bloc contigu de tâches par thread, aucun coût
+    d'ordonnancement, mais les tâches voisines dans l'arbre ont souvent des
+    tailles proches, donc certains blocs sont beaucoup plus lourds ;
+  \item \code{static,1} (cyclique) : la tâche $i$ va au thread $i \bmod p$, ce
+    qui mélange les tâches lourdes et légères sans coût dynamique ;
+  \item \code{dynamic} : chaque thread prend la tâche suivante dans un
+    compteur partagé dès qu'il a fini ; l'équilibrage est automatique, au prix
+    d'une opération atomique par tâche (ou par paquet de \code{chunk} tâches) ;
+  \item \code{guided} : comme \code{dynamic}, avec des paquets de taille
+    décroissante.
+\end{itemize}
+
+\paragraph{Tâches OpenMP.} Variante sans liste préalable : les premiers
+niveaux de l'arbre créent récursivement des \code{\#pragma omp task}, et les
+nœuds de profondeur $d$ appellent le noyau séquentiel. Le runtime répartit les
+tâches par vol de travail~\cite{blumofe1999}. Les comptes remontent par
+\code{\#pragma omp atomic} et \code{taskwait}.
+
+\paragraph{Concurrence et faux partage.} Aucune donnée n'est écrite par
+plusieurs threads pendant le calcul : chaque thread accumule ses statistiques
+dans une variable locale et les écrit une seule fois à la fin, dans une case
+alignée sur une ligne de cache de 64 octets (\code{alignas(64)}). Sans cet
+alignement, des threads voisins écriraient dans la même ligne de cache, qui
+ferait la navette entre les cœurs (faux partage). Pour Godfrey, OpenMP ne sait
+pas réduire un \code{unsigned \_\_int128} : chaque thread somme localement et
+les $p$ sommes partielles sont combinées dans une section \code{critical},
+exécutée $p$ fois en tout.
+
+\subsection{MPI}
+\label{sec-mpi}
+
+MPI~\cite{mpi40} permet d'utiliser plusieurs nœuds en mémoire distribuée.
+Pour éviter tout transfert de données, chaque processus construit lui-même la
+même liste de tâches : la génération est déterministe et ne prend que
+quelques millisecondes. Les tâches sont ensuite désignées par leur indice.
+Quatre distributions sont comparées (\cref{fig-mpi-strategies}) :
+\begin{itemize}
+  \item \textbf{blocs} : le processus $r$ traite un bloc contigu ; aucune
+    communication avant la réduction finale ;
+  \item \textbf{cyclique} : le processus $r$ traite les tâches $r, r+P,
+    r+2P,\dots$ ; toujours aucune communication ;
+  \item \textbf{maître-travailleur} : le rang 0 ne calcule pas ; il répond
+    aux demandes des autres rangs (\code{MPI\_Send}/\code{MPI\_Recv}) en
+    envoyant l'indice du prochain paquet de tâches ; c'est un équilibrage
+    dynamique qui coûte un cœur et deux messages par paquet ;
+  \item \textbf{compteur RMA} : un entier partagé est exposé par une fenêtre
+    MPI-3 sur le rang 0 et chaque processus le lit et l'incrémente de manière
+    atomique avec \code{MPI\_Fetch\_and\_op}. Le rang 0 calcule comme les autres
+    et son processeur n'intervient pas dans l'opération.
+\end{itemize}
+Le résultat est réduit par \code{MPI\_Reduce}. Pour Godfrey, MPI n'a pas de
+type entier 128 bits : les deux moitiés de 64 bits de chaque somme partielle
+sont rassemblées (\code{MPI\_Gather}) et additionnées sur le rang 0.
+
+\begin{figure}[ht]
+  \centering
+  \begin{tikzpicture}[r/.style={draw=chpsNavy,rounded corners=2pt,minimum width=1.2cm,minimum height=6mm,font=\small}]
+    \begin{scope}
+      \node[font=\small\bfseries] at (1.6,1.1) {maître-travailleur};
+      \node[r,fill=chpsViolet!20] (m) at (1.6,0.3) {rang 0};
+      \foreach \i/\x in {1/0,2/1.6,3/3.2} {\node[r] (w\i) at (\x,-1.1) {rang \i};}
+      \foreach \i in {1,2,3} {\draw[-{Stealth},chpsInkSoft] ([xshift=-2pt]w\i.north) -- node[left,font=\tiny]{} ([xshift=-2pt]m.south);
+                              \draw[-{Stealth},chpsViolet] ([xshift=2pt]m.south) -- ([xshift=2pt]w\i.north);}
+      \node[font=\scriptsize,text width=4.6cm,align=center] at (1.6,-1.9) {demande, puis indice du paquet : 2 messages par paquet, le rang 0 ne calcule pas};
+    \end{scope}
+    \begin{scope}[xshift=7.2cm]
+      \node[font=\small\bfseries] at (1.6,1.1) {compteur RMA};
+      \node[draw=chpsGreen,fill=chpsGreen!15,font=\small,minimum width=1.4cm] (c) at (1.6,0.3) {compteur};
+      \foreach \i/\x in {0/-0.4,1/0.95,2/2.25,3/3.6} {\node[r] (v\i) at (\x,-1.1) {rang \i};
+        \draw[-{Stealth},chpsGreen] (v\i.north) -- (c.south);}
+      \node[font=\scriptsize,text width=4.6cm,align=center] at (1.6,-1.9) {\code{MPI\_Fetch\_and\_op} atomique : tous les rangs calculent};
+    \end{scope}
+  \end{tikzpicture}
+  \caption{Les deux distributions dynamiques MPI.}
+  \label{fig-mpi-strategies}
+\end{figure}
+
+\subsection{Hybride MPI + OpenMP}
+\label{sec-hybride}
+
+Un processus MPI par cœur multiplie les copies de la liste de tâches, les
+participants aux communications collectives et les clients du compteur
+partagé. L'approche hybride place un processus par nœud, par processeur ou par
+groupe de cœurs, et des threads OpenMP à l'intérieur. Deux variantes sont
+mesurées pour le backtracking :
+\begin{itemize}
+  \item \textbf{statique} : les tâches sont distribuées cycliquement entre les
+    processus, puis équilibrées par une boucle \code{dynamic} dans chacun ;
+  \item \textbf{RMA} : chaque thread de chaque processus puise directement dans
+    le compteur global, ce qui demande le niveau \code{MPI\_THREAD\_MULTIPLE}.
+    On obtient une seule file de travail pour toute la machine.
+\end{itemize}
+Pour Godfrey, l'intervalle est coupé en blocs par processus puis par thread.
+
+\subsection{Synthèse des choix}
+
+\begin{table}[ht]
+  \centering
+  \caption{Coûts attendus des stratégies (hypothèses, vérifiées en \cref{sec-resultats}).}
+  \label{tab-strat-theorie}
+  \begin{tabularx}{\linewidth}{lXX}
+    \toprule
+    Stratégie & Coût de coordination & Risque principal \\
+    \midrule
+    statique (blocs) & nul & déséquilibre si les tâches sont irrégulières \\
+    cyclique & nul & déséquilibre résiduel si peu de tâches \\
+    dynamique (OpenMP, RMA) & une opération atomique par paquet & contention si les paquets sont trop petits \\
+    maître-travailleur & 2 messages par paquet, un cœur perdu & goulot d'étranglement sur le maître \\
+    tâches OpenMP & création et vol de tâches & surcoût si la coupure est trop profonde \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Pour le backtracking, l'hypothèse est que les stratégies dynamiques
+l'emportent dès que le nombre de tâches par travailleur est faible, et que la
+stratégie cyclique s'en approche quand il est grand. Pour Godfrey, un
+découpage statique en $p$ blocs égaux devrait suffire, car la charge est
+régulière.

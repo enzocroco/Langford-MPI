@@ -1,0 +1,24 @@
+Trois constats ressortent.
+\begin{itemize}
+  \item \textbf{L'ordre des décisions et la symétrie réduisent l'arbre.} À
+    $n=12$, v1 visite \valNodesVOneNOneTwo{} nœuds contre \valNodesVZeroNOneTwo{}
+    pour v0 (rapport 4,9), et v2 en visite \valNodesVTwoNOneTwo{}, soit 0,56
+    fois v1 : un peu plus de la moitié, car pour $n=12$ on garde 6 positions de
+    départ de $n$ sur 11, la position centrale étant conservée. Le temps suit : v1 est \valSpeedupVOneNOneTwo{}
+    fois plus rapide que v0, v2 \valSpeedupVTwoNOneTwo{} fois.
+  \item \textbf{Le masque de bits réduit le coût par nœud.} v3 visite le même
+    arbre que v2 mais est environ 7 fois plus rapide
+    (\valTVTwoNOneTwo~s contre \valTVThreeNOneTwo~s à $n=12$). Au total, v3 est
+    \valSpeedupVThreeNOneTwo{} fois plus rapide que v0. Le coût moyen d'un
+    nœud de v3 est d'environ \SI{4.6}{\nano\second}.
+  \item \textbf{Godfrey l'emporte entre $n=12$ et $n=15$.} À $n=12$, v3 est
+    encore plus rapide (\valTVThreeNOneTwo~s contre \valTGodfreyNOneTwo~s), mais
+    entre $n=12$ et $n=15$ son temps est multiplié par 555 (environ 8,2 par
+    incrément de $n$), contre 91 pour Godfrey (environ 4,5). À $n=15$, Godfrey
+    met \valTGodfreyNOneFive~s et v3 \valTVThreeNOneFive~s. L'écart ne peut que
+    se creuser : à $n=16$, Godfrey met \valTGodfreyNOneSix~s alors que
+    l'extrapolation donne plus de deux minutes pour v3.
+\end{itemize}
+Les mesures très courtes ($n\le 8$, moins d'une milliseconde) ont des
+coefficients de variation élevés (jusqu'à 64\,\%) : à cette échelle, le bruit
+du système domine et ces points ne servent qu'à la vérification.

@@ -1,0 +1,50 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{../common/chps701}
+\newcommand{\figmachine}{local-darwin-arm64}
+\graphicspath{{../../figures/\figmachine/}}
+\newcommand{\tabdir}{../../figures/\figmachine/}
+\input{\tabdir values}
+\hypersetup{pdftitle={Guide de compréhension — Langford HPC}}
+\fancyhead[L]{\small\color{chpsInkSoft}Guide de compréhension — Langford HPC}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  {\color{chpsNavy}\rule{\linewidth}{1.2pt}}\\[1.5cm]
+  {\Huge\bfseries\color{chpsNavy} Guide de compréhension}\\[0.5cm]
+  {\LARGE Le problème de Langford en calcul haute performance}\\[1.5cm]
+  {\large Document personnel de travail — CHPS-701}\\[0.4cm]
+  {\large Enzo Chevillot}\\[3cm]
+  \begin{minipage}{0.8\linewidth}\small
+  Ce guide explique chaque partie du projet, du problème mathématique aux
+  commandes SLURM. Chaque notion commence par une intuition, puis donne les
+  détails techniques. L'objectif est de pouvoir reprendre le projet seul et de
+  justifier chaque choix devant un jury, en comprenant pourquoi plutôt qu'en
+  récitant.
+  \end{minipage}
+  \vfill
+  {\color{chpsNavy}\rule{\linewidth}{1.2pt}}
+\end{titlepage}
+
+\tableofcontents
+\clearpage
+
+\input{parties/01_probleme}
+\input{parties/02_backtracking}
+\input{parties/03_bits}
+\input{parties/04_code}
+\input{parties/05_godfrey}
+\input{parties/06_parallelisme}
+\input{parties/07_openmp}
+\input{parties/08_mpi}
+\input{parties/09_slurm}
+\input{parties/10_resultats}
+\input{parties/11_fiche}
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{Références}
+\bibliographystyle{unsrtnat}
+\bibliography{../common/references}
+\end{document}

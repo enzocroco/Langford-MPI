@@ -1,0 +1,487 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage{booktabs,amsmath,amssymb}
+\usepackage[locale=FR]{siunitx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing}
+\usepackage{listings}
+
+\newcommand{\figmachine}{local-darwin-arm64}
+\newcommand{\machinelabel}{poste local, Apple M3 (4 cœurs P + 4 cœurs E)}
+\graphicspath{{../../figures/\figmachine/}}
+\newcommand{\tabdir}{../../figures/\figmachine/}
+\input{\tabdir values}
+
+% --- Charte (mêmes couleurs que le rapport et les figures) ---------------
+\definecolor{chpsBlue}{HTML}{257DE0}
+\definecolor{chpsOrange}{HTML}{F47230}
+\definecolor{chpsAqua}{HTML}{00B894}
+\definecolor{chpsYellow}{HTML}{F2A600}
+\definecolor{chpsGreen}{HTML}{008A17}
+\definecolor{chpsViolet}{HTML}{6A4CE2}
+\definecolor{chpsRed}{HTML}{EC4647}
+\definecolor{chpsNavy}{HTML}{1B3A5C}
+\definecolor{chpsInkSoft}{HTML}{666666}
+\definecolor{chpsCode}{HTML}{F5F7FA}
+
+\usetheme{default}
+\setbeamercolor{structure}{fg=chpsNavy}
+\setbeamercolor{frametitle}{fg=chpsNavy,bg=white}
+\setbeamercolor{title}{fg=chpsNavy}
+\setbeamercolor{alerted text}{fg=chpsOrange}
+\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}{\color{chpsBlue}\textbullet}
+\setbeamertemplate{footline}{%
+  \hbox{\begin{beamercolorbox}[wd=\paperwidth,ht=3ex,dp=1.2ex,leftskip=1em,rightskip=1em]{}%
+    \color{chpsInkSoft}\scriptsize CHPS-701 — Problème de Langford\hfill\insertsection\hfill\insertframenumber/\inserttotalframenumber
+  \end{beamercolorbox}}}
+\setbeamertemplate{frametitle}{\vspace{0.3em}\insertframetitle\par\vspace{-0.4em}{\color{chpsBlue}\rule{2.5cm}{1.5pt}}}
+\lstset{language=C++,basicstyle=\ttfamily\scriptsize,keywordstyle=\color{chpsNavy}\bfseries,
+  commentstyle=\color{chpsInkSoft}\itshape,backgroundcolor=\color{chpsCode},frame=single,
+  rulecolor=\color{chpsCode},columns=fullflexible,keepspaces=true,showstringspaces=false}
+\newcommand{\mesure}{{\scriptsize\color{chpsInkSoft}Mesures : \machinelabel}}
+\newcommand{\Lang}[1]{L(2,#1)}
+
+\title{Le problème de Langford\\[2pt]\large et le calcul haute performance}
+\subtitle{Algorithmes séquentiels, OpenMP, MPI et hybride}
+\author{Enzo Chevillot}
+\institute{Master CHPS — Module CHPS-701 — Université de Reims Champagne-Ardenne}
+\date{Soutenance — janvier 2027}
+
+\begin{document}
+
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+
+\begin{frame}{Plan}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{enumerate}
+      \item Le problème et ses propriétés
+      \item Algorithmes séquentiels et optimisations
+      \item Stratégies de parallélisation
+      \item Expérimentations et résultats
+      \item Limites et perspectives
+    \end{enumerate}
+    \column{0.45\textwidth}
+    \begin{tikzpicture}[scale=0.8]
+      \node[draw=chpsNavy,rounded corners,fill=chpsBlue!10,text width=4.2cm,align=center] (a) at (0,0) {Backtracking\\\small charge \textbf{irrégulière}};
+      \node[draw=chpsNavy,rounded corners,fill=chpsOrange!15,text width=4.2cm,align=center] (b) at (0,-1.8) {Méthode de Godfrey\\\small charge \textbf{régulière}};
+      \node[font=\small,text width=5cm,align=center] at (0,-3.2) {Deux profils opposés,\\ deux stratégies de parallélisation};
+    \end{tikzpicture}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Le problème}
+
+\begin{frame}{Une suite de Langford}
+  \centering
+  \begin{tikzpicture}[cell/.style={draw=chpsNavy,minimum size=11mm,font=\Large\bfseries}]
+    \foreach \v [count=\i] in {2,3,1,2,1,3} {
+      \node[cell] (a\i) at (\i*1.15,0) {\v};
+      \node[font=\footnotesize,color=chpsInkSoft] at (\i*1.15,-0.85) {\the\numexpr\i-1\relax};
+    }
+    \draw[very thick,chpsBlue]   (a3.north) to[bend left=60] node[above]{1 élément} (a5.north);
+    \draw[very thick,chpsOrange] (a1.north) to[bend left=45] node[above,pos=0.3]{2 éléments} (a4.north);
+    \draw[very thick,chpsGreen]  (a2.south) to[bend right=35] node[below,yshift=-10pt]{3 éléments} (a6.south);
+  \end{tikzpicture}
+  \vspace{0.4cm}
+
+  \begin{columns}[T]
+    \column{0.47\textwidth}
+    \begin{itemize}
+      \item chaque $k\in\{1..n\}$ apparaît deux fois
+      \item $k$ en $p$ et en $p+k+1$
+      \item on \alert{compte toutes} les suites, miroir identifié
+    \end{itemize}
+    \column{0.47\textwidth}
+    \begin{itemize}
+      \item Langford, 1958 ; OEIS A014552
+      \item valeurs connues jusqu'à $n=28$
+      \item $\Lang{23}$ et $\Lang{24}$ établis à Reims
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Existence et symétrie}
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    \textbf{Parité} : somme des positions comptée deux fois
+    \[ 2\sum_k p_k = \frac{n(3n-5)}{2} \;\Rightarrow\; 4 \mid n(3n-5) \]
+    \[ \boxed{\;n \equiv 0 \text{ ou } 3 \pmod 4\;} \]
+    \small (réciproque : construction de Davies, 1959)
+    \column{0.44\textwidth}
+    \textbf{Miroir}
+    \begin{itemize}
+      \item retourner une suite donne une suite
+      \item jamais de palindrome (valeur 1)
+      \item on fixe $p_n \le \lfloor (n-2)/2\rfloor$
+      \item poids 1 sur l'axe si $n$ pair
+    \end{itemize}
+    \vspace{0.3cm}
+    \centering
+    \begin{tikzpicture}[scale=0.6]
+      \foreach \i in {0,...,6} \node[draw,minimum size=5mm,font=\tiny] at (\i,0) {\i};
+      \fill[chpsBlue!25] (-0.5,-0.5) rectangle (2.5,0.5);
+      \fill[chpsOrange!35] (2.5,-0.5) rectangle (3.5,0.5);
+      \foreach \i in {0,...,6} \node[draw,minimum size=5mm,font=\tiny] at (\i,0) {\i};
+      \node[font=\scriptsize,below] at (3,-0.5) {positions de $n=8$};
+    \end{tikzpicture}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Pourquoi c'est difficile}
+  \begin{columns}[c]
+    \column{0.45\textwidth}
+    \small
+    \begin{tabular}{rr}
+      \toprule
+      $n$ & $\Lang{n}$ \\
+      \midrule
+      7 & 26 \\
+      11 & \num{17792} \\
+      15 & \num{39809640} \\
+      19 & \num{256814891280} \\
+      23 & \num{3799455942515488} \\
+      27 & $1{,}1 \times 10^{20}$ \\
+      \bottomrule
+    \end{tabular}
+    \column{0.5\textwidth}
+    \begin{itemize}
+      \item aucune formule connue
+      \item énumérer coûte $\ge \Lang{n}$
+      \item rapport entre ordres consécutifs : $\times 8$ → $\times 12$
+      \item[$\Rightarrow$] il faut \alert{réduire le travail} puis \alert{le paralléliser}
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Séquentiel}
+
+\begin{frame}{Backtracking : l'arbre de recherche ($n=3$)}
+  \centering
+  \begin{tikzpicture}[
+      every node/.style={font=\ttfamily\small,draw=chpsNavy,rounded corners=2pt,inner sep=3pt},
+      dead/.style={draw=chpsRed,text=chpsRed},
+      sol/.style={draw=chpsGreen,fill=chpsGreen!12,very thick},
+      level 1/.style={sibling distance=6.6cm},
+      level 2/.style={sibling distance=3cm},
+      level 3/.style={sibling distance=2.6cm},
+      level distance=1.3cm, edge from parent/.style={draw=chpsInkSoft,-{Stealth}}]
+    \node {. . . . . .}
+      child {node {3 . . . 3 .}
+        child {node[dead] {impasse}}
+        child {node {3 . 2 . 3 2}
+          child {node[sol] {3 1 2 1 3 2}}
+          child {node[dead] {impasse}}}}
+      child[dashed] {node[draw=chpsInkSoft,text=chpsInkSoft] {. 3 . . . 3}
+        child {node[draw=chpsInkSoft,text=chpsInkSoft] {miroir, non exploré}}};
+  \end{tikzpicture}
+
+  \vspace{0.2cm}
+  placer \alert{la plus grande valeur d'abord} \quad·\quad \alert{couper la moitié miroir}
+\end{frame}
+
+\begin{frame}[fragile]{Le plateau dans un entier de 64 bits}
+  \begin{columns}[c]
+    \column{0.55\textwidth}
+    \[ \mathit{cand} = \overline{\mathit{occ}} \wedge \overline{(\mathit{occ} \gg (k{+}1))} \wedge \mathit{valid}_k \]
+    \begin{lstlisting}
+while (cand) {
+  int i = std::countr_zero(cand);
+  cand &= cand - 1;
+  c += search(occ | 1ULL<<i
+                  | 1ULL<<(i+k+1), k-1);
+}
+    \end{lstlisting}
+    \column{0.42\textwidth}
+    \begin{itemize}
+      \item toutes les positions en 3 opérations
+      \item état dans un registre, pas d'allocation
+      \item \alert{même arbre} que v2, nœuds bien moins chers
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Effet de chaque version ($n=12$)}
+  \centering
+  \includegraphics[width=0.92\textwidth]{seq_ablation}\\
+  \mesure
+\end{frame}
+
+\begin{frame}{Un résultat négatif : la recherche par position (v4)}
+  \begin{columns}[c]
+    \column{0.5\textwidth}
+    \textbf{Hypothèse} : remplir la case libre la plus à gauche réduit l'arbre.
+
+    \vspace{0.3cm}
+    \textbf{Mesure} :
+    \begin{itemize}
+      \item $n=12$ : \valNodesVFourNOneTwo{} nœuds contre \valNodesVThreeNOneTwo{}
+      \item $n=15$ : \valTVFourNOneFive{}~s contre \valTVThreeNOneFive{}~s
+    \end{itemize}
+    \column{0.45\textwidth}
+    \textbf{Explication} : la case 0 accepte presque toutes les valeurs, donc les
+    premiers niveaux sont \alert{larges}.
+
+    \vspace{0.3cm}
+    v3 commence par $n$ : niveaux \alert{étroits}.
+
+    \vspace{0.3cm}
+    \small Version conservée et testée comme résultat documenté.
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Méthode de Godfrey : compter sans énumérer}
+  \[ 2^{2n}\,\Lang{n} = \sum_{x\in\{\pm1\}^{2n},\,x_1=1} \Bigl(\prod_i x_i\Bigr)\prod_{k=1}^{n} \underbrace{\sum_i x_i x_{i+k+1}}_{S_k(x)} \]
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{itemize}
+      \item un terme par placement des valeurs
+      \item survit ssi chaque case couverte \alert{une fois}
+      \item code de Gray : un $x_j$ change par pas, $S_k$ mis à jour en $O(1)$
+    \end{itemize}
+    \column{0.48\textwidth}
+    \begin{itemize}
+      \item coût $\Theta(n\,2^{2n-1})$ : $\times4$ par $n$
+      \item arithmétique modulo $2^{128}$, exacte jusqu'à $n=24$
+      \item produits groupés en 64 bits, sans branchement : $-32\,\%$
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Backtracking contre Godfrey}
+  \centering
+  \includegraphics[width=0.9\textwidth]{seq_time_vs_n}\\
+  \mesure
+\end{frame}
+
+\begin{frame}{Validation : trois vérifications indépendantes}
+  \begin{columns}[T]
+    \column{0.32\textwidth}
+    \centering\textbf{\color{chpsBlue}Énumération}\\[4pt]
+    \small toutes les suites pour $n\le11$, chacune vérifiée, miroirs présents, aucun doublon
+    \column{0.32\textwidth}
+    \centering\textbf{\color{chpsOrange}Valeurs publiées}\\[4pt]
+    \small chaque exécution compare son compte à OEIS A014552 (colonne \texttt{valid})
+    \column{0.32\textwidth}
+    \centering\textbf{\color{chpsGreen}Algorithmes indépendants}\\[4pt]
+    \small backtracking et Godfrey ne partagent aucun code
+  \end{columns}
+  \vspace{0.6cm}
+  \centering
+  CTest : séquentiel, OpenMP (5 stratégies $\times$ 1--8 threads), MPI et hybride (1--4 processus)
+\end{frame}
+
+% =====================================================================
+\section{Parallélisation}
+
+\begin{frame}{Découper l'arbre en tâches}
+  \begin{columns}[c]
+    \column{0.55\textwidth}
+    \begin{tikzpicture}[
+        nd/.style={circle,draw=chpsNavy,fill=white,minimum size=4mm,inner sep=0},
+        tk/.style={circle,draw=chpsNavy,fill=chpsOrange!60,minimum size=4mm,inner sep=0},
+        level distance=10mm, sibling distance=13mm]
+      \node[nd] {}
+        child {node[nd] {} child {node[tk] {}} child {node[tk] {}} child {node[tk] {}}}
+        child {node[nd] {} child {node[tk] {}} child {node[tk] {}}}
+        child {node[nd] {} child {node[tk] {}}}
+        child {node[nd] {} child {node[tk] {}} child {node[tk] {}} child {node[tk] {}}};
+      \node[font=\small] at (0,-2.9) {tâche = (masque, valeur, poids) : 16 octets};
+    \end{tikzpicture}
+    \column{0.42\textwidth}
+    \begin{itemize}
+      \item sous-arbres \alert{indépendants}
+      \item tailles très \alert{irrégulières}
+      \item profondeur $d$ = granularité
+      \item $n=15$ : 7 tâches ($d=1$) à \num{881792} ($d=6$)
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{OpenMP : ordonnancement des tâches}
+  \centering
+  \includegraphics[width=0.92\textwidth]{omp_strategies}\\
+  \mesure
+\end{frame}
+
+\begin{frame}{Granularité : combien de tâches ?}
+  \centering
+  \includegraphics[width=0.92\textwidth]{omp_granularity}\\
+  \mesure
+\end{frame}
+
+\begin{frame}{MPI : quatre distributions}
+  \centering
+  \begin{tikzpicture}[scale=0.93,transform shape,r/.style={draw=chpsNavy,rounded corners=2pt,minimum width=1.1cm,minimum height=5mm,font=\scriptsize}]
+    \node[font=\small\bfseries] at (0,1) {blocs};
+    \node[font=\small\bfseries] at (3.6,1) {cyclique};
+    \node[font=\small\bfseries] at (7.6,1) {maître-travailleur};
+    \node[font=\small\bfseries] at (11.8,1) {compteur RMA};
+    \foreach \i/\c in {0/chpsBlue,1/chpsBlue,2/chpsAqua,3/chpsAqua,4/chpsYellow,5/chpsYellow} \fill[\c!50] (\i*0.35-1,0.2) rectangle ++(0.3,0.3);
+    \foreach \i/\c in {0/chpsBlue,1/chpsAqua,2/chpsYellow,3/chpsBlue,4/chpsAqua,5/chpsYellow} \fill[\c!50] (\i*0.35+2.6,0.2) rectangle ++(0.3,0.3);
+    \node[r,fill=chpsViolet!20] (m) at (7.6,0.35) {rang 0};
+    \foreach \i/\x in {1/6.4,2/7.6,3/8.8} {\node[r] (w\i) at (\x,-0.8) {rang \i}; \draw[{Stealth}-{Stealth},chpsViolet] (w\i) -- (m);}
+    \node[draw=chpsGreen,fill=chpsGreen!15,font=\scriptsize] (c) at (11.8,0.35) {compteur};
+    \foreach \i/\x in {0/10.6,1/11.4,2/12.2,3/13.0} {\node[r,minimum width=0.7cm] (v\i) at (\x,-0.8) {\i}; \draw[-{Stealth},chpsGreen] (v\i) -- (c);}
+    \node[font=\scriptsize,text width=2.8cm,align=center] at (0,-1.7) {aucun message\\déséquilibre};
+    \node[font=\scriptsize,text width=2.8cm,align=center] at (3.6,-1.7) {aucun message\\mélange les tailles};
+    \node[font=\scriptsize,text width=3.2cm,align=center] at (7.6,-1.7) {2 messages / paquet\\1 cœur ne calcule pas};
+    \node[font=\scriptsize,text width=3.2cm,align=center] at (11.8,-1.7) {\texttt{MPI\_Fetch\_and\_op}\\tous calculent};
+  \end{tikzpicture}
+
+  \vspace{0.5cm}
+  Chaque rang génère \alert{la même liste} de tâches : on n'échange que des indices.
+\end{frame}
+
+\begin{frame}{MPI : résultats}
+  \centering
+  \includegraphics[width=0.92\textwidth]{mpi_strategies}\\
+  \mesure
+\end{frame}
+
+\begin{frame}{Hybride MPI + OpenMP}
+  \centering
+  \includegraphics[width=0.92\textwidth]{hybrid_splits}\\
+  \mesure
+\end{frame}
+
+% =====================================================================
+\section{Expérimentations}
+
+\begin{frame}{Chaîne expérimentale ROMEO}
+  \begin{columns}[c]
+    \column{0.48\textwidth}
+    \begin{itemize}
+      \item nœuds \texttt{x64cpu} : 2 $\times$ AMD EPYC 9654 = 192 cœurs
+      \item Spack : GCC 11.4.1, Open MPI 4.1.7
+      \item compilation \emph{sur le nœud} (\texttt{-march=native})
+      \item nœuds exclusifs, 1 à 8 nœuds (\num{1536} cœurs)
+      \item \alert{ROMEO en panne} : chaîne prête, mesures à lancer
+    \end{itemize}
+    \column{0.5\textwidth}
+    \begin{tikzpicture}[j/.style={draw=chpsNavy,rounded corners=2pt,font=\scriptsize,minimum width=2.2cm,minimum height=5mm}]
+      \node[j,fill=chpsBlue!15] (b) at (0,0) {01 build + tests};
+      \foreach \t/\y [count=\k] in {02 séquentiel/1.6,03 OpenMP/0.8,04 MPI $\times$4/0,05 hybride $\times$4/-0.8,06 faible/-1.6} {\node[j] (x\k) at (3.2,\y) {\t}; \draw[-{Stealth},chpsInkSoft] (b.east) -- (x\k.west);}
+      \node[font=\scriptsize,color=chpsInkSoft] at (1.5,-2.3) {dépendance \texttt{afterok}};
+      \node[j,fill=chpsOrange!15] (p) at (3.2,-2.6) {CSV → figures};
+    \end{tikzpicture}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Protocole}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{itemize}
+      \item 5 répétitions (3 pour les longues)
+      \item \alert{médiane} + écart interquartile
+      \item accélération vs \alert{meilleur séquentiel}
+      \item chaque mesure vérifie son compte
+      \item fichier \texttt{.meta} : commit, compilateur, MPI, placement
+    \end{itemize}
+    \column{0.46\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{variability}\\
+    \scriptsize CV médian : \valmedianCVlong{}\,\% (exécutions $>$ 50 ms)
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Scalabilité forte (OpenMP)}
+  \centering
+  \includegraphics[width=0.95\textwidth]{omp_strong_scaling}\\
+  \mesure
+\end{frame}
+
+\begin{frame}{Diagnostic : métrique de Karp--Flatt}
+  \begin{columns}[c]
+    \column{0.5\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{omp_karp_flatt}
+    \column{0.46\textwidth}
+    \[ e(p) = \frac{1/S(p) - 1/p}{1-1/p} \]
+    \begin{itemize}
+      \item $e$ constant : vraie partie séquentielle (Amdahl)
+      \item $e$ croissant : surcoûts qui augmentent avec $p$
+      \item ici : cœurs hétérogènes au-delà de 4 threads
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Scalabilité faible (Godfrey)}
+  \centering
+  \includegraphics[width=0.92\textwidth]{weak_scaling}\\
+  \small travail par processus fixé : $W$ pas de Gray — seule définition rigoureuse ici\\
+  \mesure
+\end{frame}
+
+% =====================================================================
+\section{Bilan}
+
+\begin{frame}{Limites et perspectives}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \textbf{Limites}
+    \begin{itemize}
+      \item pas encore de mesures ROMEO
+      \item poste local à cœurs hétérogènes
+      \item backtracking borné par $\Lang{n}$
+      \item Godfrey limité à $n\le24$ (128 bits)
+    \end{itemize}
+    \column{0.48\textwidth}
+    \textbf{Perspectives}
+    \begin{itemize}
+      \item campagnes ROMEO, 1 à 8 nœuds, $\Lang{23}$ et $\Lang{24}$
+      \item symétrie miroir dans Godfrey ($\times 2$)
+      \item calcul modulaire + restes chinois ($n>24$)
+      \item GPU (nœuds Grace Hopper)
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Conclusion}
+  \begin{itemize}
+    \item Le gain séquentiel vient d'abord de l'\alert{algorithme} :\\
+      ordre + symétrie + bits ($\times$\valSpeedupVThreeNOneTwo{} à $n=12$), puis Godfrey pour les grands $n$
+    \item La stratégie parallèle dépend de la \alert{régularité} de la charge :
+      \begin{itemize}
+        \item backtracking : la \alert{granularité} d'abord, l'équilibrage dynamique s'il est amorti
+        \item Godfrey : découpage statique suffisant (déséquilibre $\le 1{,}05$)
+      \end{itemize}
+    \item Mesures répétées, vérifiées, scripts reproductibles ; chaîne ROMEO prête
+  \end{itemize}
+  \vspace{0.6cm}
+  \centering
+  {\Large\color{chpsNavy} Merci — questions ?}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\appendix
+\begin{frame}{Annexe : loi d'Amdahl}
+  \[ S(p) \le \frac{1}{f + (1-f)/p} \]
+  \centering
+  \begin{tabular}{lrrrr}
+    \toprule
+    & $p=8$ & $p=192$ & $p=1536$ & $p\to\infty$ \\
+    \midrule
+    $f=0{,}1\,\%$ & 7,9 & 161 & 606 & \num{1000} \\
+    $f=1\,\%$ & 7,5 & 66 & 94 & 100 \\
+    $f=5\,\%$ & 5,9 & 18 & 20 & 20 \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Annexe : comparaison de toutes les implémentations}
+  \centering
+  \includegraphics[width=0.62\textwidth]{scaling_comparison}\\
+  \mesure
+\end{frame}
+
+\end{document}

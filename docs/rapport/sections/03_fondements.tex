@@ -1,0 +1,138 @@
+\section{Fondements mathématiques et algorithmiques}
+\label{sec-fondements}
+
+Dans toute la suite, les positions sont numérotées de $0$ à $2n-1$ et la
+valeur $k$ occupe les positions $p_k$ et $q_k=p_k+k+1$, avec
+$0\le p_k\le 2n-k-2$.
+
+\subsection{Condition d'existence}
+\label{sec-existence}
+
+\begin{proposition}[Priday, Davies 1959~\cite{priday1959,davies1959}]
+Une suite de Langford d'ordre $n$ existe si et seulement si
+$n\equiv 0$ ou $3 \pmod 4$.
+\end{proposition}
+
+\begin{proof}[Preuve de la condition nécessaire]
+Chaque position est occupée une fois, donc la somme des positions occupées
+vaut $\sum_{i=0}^{2n-1} i = n(2n-1)$. En regroupant par valeur :
+\begin{equation}
+  \sum_{k=1}^{n} (p_k+q_k) = \sum_{k=1}^{n} (2p_k+k+1)
+  = 2\sum_{k=1}^{n}p_k + \frac{n(n+1)}{2} + n = n(2n-1).
+\end{equation}
+D'où
+\begin{equation}
+  2\sum_{k=1}^{n}p_k = n(2n-1)-\frac{n(n+3)}{2} = \frac{n(3n-5)}{2}.
+  \label{eq-parite}
+\end{equation}
+Le membre de gauche est pair, donc $n(3n-5)\equiv 0 \pmod 4$. En examinant les
+quatre classes de $n$ modulo 4 : $n\equiv0$ donne $0$, $n\equiv1$ donne
+$1\cdot(-2)\equiv 2$, $n\equiv2$ donne $2\cdot 1=2$, $n\equiv 3$ donne
+$3\cdot 4\equiv 0$. Seules les classes 0 et 3 conviennent.
+\end{proof}
+
+La réciproque est établie par une construction explicite pour chaque classe
+admissible~\cite{davies1959}. Dans le code, \code{exists(n)} renvoie
+immédiatement 0 pour les autres ordres ; les tests vérifient que les solveurs
+retrouvent bien zéro solution pour $n=5,6,9,10$ par énumération complète.
+
+\subsection{Symétrie miroir}
+\label{sec-symetrie}
+
+Si $s_0\dots s_{2n-1}$ est une solution, la suite retournée
+$s_{2n-1}\dots s_0$ en est une aussi. Une solution n'est jamais son propre
+miroir : il faudrait $p_k+q_k = 2n-1$ pour tout $k$, soit $2p_k = 2n-2-k$, ce
+qui impose $k$ pair, impossible pour $k=1$. Les solutions se regroupent donc
+en paires distinctes, d'où l'usage de compter $\Lang{n}$ à miroir près.
+
+Pour n'explorer qu'une solution de chaque paire, on contraint la position de
+la valeur $n$. Elle a $n-1$ positions de départ possibles, $p_n\in[0,n-2]$, et
+le miroir envoie $p_n$ sur $n-2-p_n$. On ne garde que
+$p_n\le\lfloor (n-2)/2\rfloor$. Si $n$ est pair, la position centrale
+$p_n=(n-2)/2$ est sa propre image : les solutions qui l'utilisent sont
+trouvées avec leur miroir et doivent être comptées avec un poids $\frac12$.
+Le code évite les fractions en comptant $2\Lang{n}$ : poids 2 hors de l'axe,
+poids 1 sur l'axe.
+
+\subsection{Complexité du backtracking}
+\label{sec-complexite}
+
+Le backtracking place les valeurs une à une. La valeur $k$ dispose au plus de
+$2n-k-1$ positions, donc l'arbre complet a au plus
+$\prod_{k=1}^{n}(2n-k-1) = (2n-2)!/(n-2)!$ feuilles. Cette borne est très
+pessimiste, car la plupart des branches sont coupées dès qu'une valeur ne peut
+plus être placée. En pratique, le nombre de nœuds visités se mesure
+(\cref{sec-resultats}) : il croît d'un facteur 8 à 10 par ordre admissible,
+comme le nombre de solutions. Toute énumération coûte au moins $\Omega(\Lang{n})$.
+Or le rapport entre deux valeurs admissibles consécutives augmente avec $n$ :
+$\Lang{16}/\Lang{15}\approx 8{,}2$, $\Lang{20}/\Lang{19}\approx 10{,}3$,
+$\Lang{24}/\Lang{23}\approx 12{,}3$ (\cref{tab-valeurs}). La croissance est
+plus rapide qu'une exponentielle de base fixe : c'est la limite fondamentale
+du backtracking.
+
+\subsection{La méthode algébrique de Godfrey}
+\label{sec-godfrey}
+
+En 2002, M.~Godfrey a proposé de compter les solutions sans les énumérer ;
+la méthode est décrite par J.~E.~Miller~\cite{miller-langford} et a servi aux
+calculs de $\Lang{27}$ et $\Lang{28}$~\cite{assarpour2015}.
+
+On associe une variable $x_i\in\{-1,+1\}$ à chaque position $i=1,\dots,2n$ et
+l'on pose, pour chaque valeur $k$,
+\begin{equation}
+  S_k(x) = \sum_{i=1}^{2n-k-1} x_i\,x_{i+k+1}.
+  \label{eq-Sk}
+\end{equation}
+Chaque terme de $S_k$ correspond à une position possible pour la valeur $k$.
+
+\begin{proposition}
+\begin{equation}
+  2^{2n}\cdot 2\Lang{n} \;=\; \sum_{x\in\{-1,1\}^{2n}}\;
+  \Bigl(\prod_{i=1}^{2n} x_i\Bigr)\prod_{k=1}^{n} S_k(x).
+  \label{eq-godfrey}
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+En développant le produit $\prod_k S_k$, on obtient un monôme par choix
+d'une position $i_k$ pour chaque valeur $k$. Multiplié par $\prod_i x_i$, ce
+monôme vaut $\prod_j x_j^{1+c_j}$, où $c_j$ est le nombre de valeurs qui
+couvrent la case $j$. Or $\sum_{x} \prod_j x_j^{e_j}$ vaut $2^{2n}$ si tous
+les $e_j$ sont pairs et $0$ sinon (chaque variable d'exposant impair annule la
+somme). Il faut donc que chaque $c_j$ soit impair. Comme les $n$ valeurs
+couvrent $2n$ cases au total et que chaque $c_j\ge1$, tous les $c_j$ valent 1 :
+chaque case est couverte une fois exactement, ce qui est la définition d'une
+suite de Langford. Chaque suite, miroir compris, contribue donc $2^{2n}$.
+\end{proof}
+
+Le terme sommé est invariant par $x\mapsto -x$ ($2n$ facteurs $x_i$ et des
+$S_k$ quadratiques) : on fixe $x_1=+1$ et la somme porte sur $2^{2n-1}$
+vecteurs, ce qui donne
+\begin{equation}
+  \Lang{n} = \frac{1}{2^{2n}} \sum_{x\in\{-1,1\}^{2n},\,x_1=1}
+  \Bigl(\prod_{i} x_i\Bigr)\prod_{k} S_k(x).
+\end{equation}
+
+\paragraph{Parcours en code de Gray.}
+Calculer les $S_k$ à partir de zéro coûte $O(n^2)$ par vecteur. En parcourant
+les vecteurs dans l'ordre du code de Gray réfléchi~\cite{gray1953}, un seul
+$x_j$ change de signe à chaque pas : le $t$-ième pas change la coordonnée
+d'indice $\operatorname{ctz}(t)$, le nombre de zéros de poids faible de $t$.
+Seuls deux termes de chaque $S_k$ contiennent $x_j$, d'où la mise à jour en
+$O(1)$ par valeur :
+\begin{equation}
+  S_k \leftarrow S_k - 2x_j\,(x_{j-k-1} + x_{j+k+1}),
+  \label{eq-majgray}
+\end{equation}
+avec la convention $x_i=0$ hors de $[1,2n]$. Le coût total est
+$\Theta(n\,2^{2n-1})$ opérations et $O(n)$ mémoire : la méthode est
+\emph{exponentielle de base 4}, alors que le backtracking suit la croissance
+de $\Lang{n}$. Il existe donc un ordre au-delà duquel Godfrey est forcément
+plus rapide ; les mesures le situent (\cref{sec-resultats}).
+
+\paragraph{Précision arithmétique.}
+Le produit $\prod_k S_k$ dépasse $2^{64}$ dès $n\approx 14$. Le résultat
+final, $2^{2n}\Lang{n}$, reste en revanche inférieur à $2^{127}$ jusqu'à
+$n=24$ ($2^{48}\times 4{,}7\cdot10^{16}\approx 1{,}3\cdot 10^{31}$). Tous les
+calculs se font donc modulo $2^{128}$ (entiers non signés de 128 bits) : les
+dépassements intermédiaires s'annulent et la somme finale est exacte.

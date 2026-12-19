@@ -1,0 +1,121 @@
+\section{Les bases du parallélisme}
+
+\subsection{Threads et processus}
+
+\begin{intuition}
+Des threads, ce sont plusieurs cuisiniers dans la même cuisine : ils voient
+les mêmes ingrédients (mémoire partagée), mais doivent éviter de se servir
+dans la même casserole en même temps. Des processus MPI, ce sont plusieurs
+cuisines séparées : chacune a son frigo (mémoire distribuée), et on se passe
+des plats par un passe-plat (messages).
+\end{intuition}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{lXX}
+\toprule
+& OpenMP (threads) & MPI (processus) \\
+\midrule
+Mémoire & partagée dans un nœud & séparée, même sur un nœud \\
+Échange & lecture/écriture directe & messages explicites ou RMA \\
+Portée & un nœud (192 cœurs sur ROMEO) & toute la machine \\
+Risque principal & accès concurrents (\emph{race conditions}) & coût et ordre des messages \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Parallélisme de tâches et équilibrage}
+
+\begin{intuition}
+On a 100 copies à corriger, de longueurs très différentes, et 4 correcteurs.
+Distribution statique : 25 copies chacun d'avance ; si un correcteur tombe sur
+toutes les copies longues, les autres l'attendent. Distribution dynamique :
+la pile est au milieu de la table, chacun prend la copie suivante quand il a
+fini ; tout le monde termine presque en même temps, au prix d'un petit
+déplacement à chaque copie.
+\end{intuition}
+
+Dans le projet, les « copies » sont les tâches (sous-arbres). Leurs tailles
+varient de plusieurs ordres de grandeur : c'est pour cela que l'équilibrage
+compte autant pour le backtracking, et pas du tout pour Godfrey (copies de même
+longueur).
+
+\paragraph{Granularité.} Plus on découpe profondément (profondeur $d$), plus il
+y a de tâches et plus elles sont petites. Trop peu de tâches : impossible
+d'équilibrer (7 tâches pour 8 threads à $d=1$, $n=15$ : un thread n'a rien à
+faire et un autre a la plus grosse tâche). Trop de tâches : on paie leur
+génération et leur distribution. On cherche le palier entre les deux ; les
+mesures de granularité le montrent.
+
+\subsection{Synchronisation et concurrence}
+
+\paragraph{Condition de course.} Deux threads font \code{total += c} en même
+temps. L'opération est en réalité : lire \code{total}, ajouter, écrire. Si les
+deux lisent la même valeur avant d'écrire, l'une des additions est perdue. Le
+résultat est faux \emph{de temps en temps}, ce qui est le pire des bogues.
+
+Les remèdes, du plus cher au moins cher :
+\begin{itemize}
+  \item \code{\#pragma omp critical} : un seul thread à la fois dans le bloc ;
+  \item \code{\#pragma omp atomic} : opération indivisible en matériel ;
+  \item \code{reduction(+:total)} : chaque thread a sa copie privée, les copies
+    sont additionnées une seule fois à la fin. C'est ce que fait le projet pour
+    les comptes ; pour Godfrey (128 bits, que la clause \code{reduction} ne
+    connaît pas), on somme en privé puis un \code{critical} exécuté une fois
+    par thread.
+\end{itemize}
+
+\paragraph{Faux partage (\emph{false sharing}).} Le cache travaille par lignes
+de 64 octets. Si deux threads écrivent dans deux variables différentes mais
+voisines (même ligne), la ligne fait la navette entre leurs caches : le code
+est correct mais lent. Le projet aligne les statistiques de chaque thread sur
+64 octets (\code{alignas(64)}) et ne les écrit qu'une fois, à la fin.
+
+\subsection{Mesurer un programme parallèle}
+
+\begin{itemize}
+  \item Accélération $S(p)=T_\text{seq}/T(p)$, avec $T_\text{seq}$ = meilleure
+    version séquentielle, \emph{pas} la version parallèle sur 1 cœur.
+  \item Efficacité $E(p)=S(p)/p$ : 1 = parfait, 0,5 = la moitié de la puissance
+    gaspillée.
+  \item Scalabilité \textbf{forte} : même problème, plus de cœurs. Le temps
+    doit diviser par $p$.
+  \item Scalabilité \textbf{faible} : travail \emph{par cœur} constant, plus de
+    cœurs. Le temps doit rester constant.
+\end{itemize}
+
+\subsection{La loi d'Amdahl, avec des nombres}
+
+\begin{intuition}
+Si 10 minutes d'un trajet de 100 minutes se font à pied, une voiture infiniment
+rapide ne vous fera pas arriver en moins de 10 minutes : on gagne au plus
+$\times 10$.
+\end{intuition}
+
+Avec une fraction séquentielle $f$ : $S(p)\le 1/(f+(1-f)/p)$.
+\begin{center}
+\begin{tabular}{lrrrr}
+\toprule
+& $p=8$ & $p=192$ & $p=1536$ & $p\to\infty$ \\
+\midrule
+$f=0{,}1\,\%$ & 7,9 & 161 & 606 & \num{1000} \\
+$f=1\,\%$ & 7,5 & 66 & 94 & 100 \\
+$f=5\,\%$ & 5,9 & 18 & 20 & 20 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Leçon : sur 1536 cœurs, même 0,1\,\% de séquentiel coûte plus de la moitié de
+la puissance. Ici, la partie séquentielle est la génération des tâches, la
+réduction finale et le lancement ; elle est minuscule, mais elle compte à
+grande échelle.
+
+\paragraph{Gustafson.} Amdahl suppose un problème de taille fixe. En HPC, on
+grossit souvent le problème avec la machine : si la partie parallèle grandit et
+pas la séquentielle, l'accélération « à taille croissante » vaut
+$p - f(p-1)$, presque linéaire~\cite{gustafson1988}. C'est le cadre de la
+scalabilité faible.
+
+\paragraph{Karp--Flatt.} On inverse Amdahl : à partir de l'accélération
+mesurée, $e(p)=(1/S-1/p)/(1-1/p)$ donne la fraction séquentielle
+« apparente ». Si elle augmente avec $p$, la perte vient de surcoûts qui
+croissent avec le nombre de cœurs (déséquilibre, communications), pas d'une
+partie séquentielle fixe~\cite{karpflatt1990}.

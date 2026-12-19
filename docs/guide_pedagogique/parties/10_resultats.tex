@@ -1,0 +1,122 @@
+\section{Lire et interpréter les résultats}
+
+\subsection{Méthode de lecture d'un graphique}
+
+\begin{enumerate}
+  \item \textbf{Les axes} : quelle grandeur, quelle unité, échelle linéaire ou
+    logarithmique ? Sur une échelle log, une droite signifie une croissance
+    exponentielle (temps en fonction de $n$) ou une loi de puissance
+    (accélération en fonction de $p$, en log-log).
+  \item \textbf{La référence} : où est l'idéal (pointillés gris) ? Un écart à
+    l'idéal se lit en efficacité.
+  \item \textbf{La dispersion} : les barres d'erreur sont l'écart
+    interquartile. Deux valeurs dont les barres se chevauchent ne sont pas
+    distinguables.
+  \item \textbf{La machine} : toutes les figures actuelles sont mesurées sur le
+    poste local (Apple M3, 4+4 cœurs hétérogènes).
+\end{enumerate}
+
+\subsection{Le séquentiel}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{seq_ablation}
+  \caption{Temps et nœuds visités par version, $n=12$.}
+\end{figure}
+
+\begin{itemize}
+  \item v0 → v1 : \valNodesVZeroNOneTwo{} → \valNodesVOneNOneTwo{} nœuds.
+    L'ordre des valeurs change la \emph{taille} de l'arbre.
+  \item v1 → v2 : environ la moitié (0,56) grâce à la symétrie.
+  \item v2 → v3 : même nombre de nœuds, temps divisé par 7. Le masque de bits
+    change le \emph{coût par nœud} (environ \SI{4.6}{\nano\second} par nœud).
+  \item Bilan : v3 est \valSpeedupVThreeNOneTwo{} fois plus rapide que v0.
+  \item Godfrey dépasse v3 entre $n=12$ et $n=15$ : \valTGodfreyNOneFive~s contre
+    \valTVThreeNOneFive~s à $n=15$. Pentes : $\times8{,}2$ par $n$ pour v3,
+    $\times4{,}5$ pour Godfrey.
+\end{itemize}
+
+\subsection{La scalabilité forte}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{omp_strong_scaling}
+  \caption{OpenMP, $n=15$ : temps, accélération, efficacité.}
+\end{figure}
+
+Lecture : presque idéal jusqu'à 4 threads (efficacité 0,90 pour le
+backtracking), puis chute à 8 (0,64). Explication : au-delà de 4 threads, on
+utilise les cœurs efficacité, environ 2,5 fois plus lents. Ce n'est pas une
+mauvaise parallélisation : l'« idéal » à 8 threads sur cette machine n'est pas
+8. Godfrey perd déjà à 4 threads : hypothèse d'une baisse de fréquence (calcul
+intensif sur un portable sans ventilateur), à confirmer sur ROMEO.
+
+\subsection{Les stratégies et la granularité}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{omp_granularity}
+  \caption{Effet du nombre de tâches, 8 threads, $n=15$.}
+\end{figure}
+
+C'est la figure la plus instructive du projet :
+\begin{itemize}
+  \item à gauche de l'axe (7 tâches) : déséquilibre 1,3, \emph{même} en
+    dynamique. Une tâche ne se coupe pas : la plus grosse fixe le temps ;
+  \item dès 91 tâches, le déséquilibre tombe sous 1,04 ;
+  \item tout à droite (5,8 millions de tâches), le temps remonte : générer et
+    stocker les tâches coûte.
+\end{itemize}
+Et à profondeur 5, les cinq stratégies sont à moins de 20\,\% les unes des
+autres, dans la dispersion : je ne les classe pas. À retenir : la granularité
+d'abord, l'ordonnancement ensuite.
+
+\subsection{MPI}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{mpi_strategies}
+  \caption{Distributions MPI, $n=15$.}
+\end{figure}
+
+\begin{itemize}
+  \item Blocs : déséquilibre 1,25, le plus lent. Les tâches voisines se
+    ressemblent (mêmes premiers choix), donc un bloc peut être très lourd.
+  \item Cyclique : le plus rapide (\valMpiTCyclicPEight~s à 8 processus), sans
+    message. Il mélange les tailles « gratuitement ».
+  \item RMA : équilibre parfait mais 7 à 11\,\% plus lent : environ
+    20~µs par \code{Fetch\_and\_op}, des dizaines de milliers de fois.
+  \item Maître : un cœur sur 8 ne calcule pas.
+\end{itemize}
+Leçon : la coordination dynamique a un prix ; elle ne paie que si les tâches
+sont assez grosses (ou groupées) et si la distribution statique est vraiment
+déséquilibrée. Sur ROMEO, avec 1536 processus, il y aura beaucoup moins de
+tâches par processus et le résultat pourrait s'inverser.
+
+\subsection{L'hybride et la scalabilité faible}
+
+\begin{itemize}
+  \item Hybride sur une machine : $1\times8$ (= OpenMP) est le meilleur,
+    $2\times4$ et $4\times2$ sont plus lents. Sur un seul nœud, l'hybride n'a
+    pas d'intérêt ; son intérêt est à plusieurs nœuds.
+  \item Scalabilité faible de Godfrey : efficacité \valweakEff{} à 8
+    processus, mais déséquilibre de 1,08 seulement : tous les processus
+    ralentissent ensemble. Cela vient de la machine (fréquence qui baisse quand
+    plus de cœurs travaillent, cœurs hétérogènes), pas de l'algorithme qui ne
+    communique qu'une fois.
+\end{itemize}
+
+\subsection{La dispersion}
+
+CV médian \valmedianCVlong\,\% au-dessus de 50~ms ; 0,4\,\% en séquentiel, 3 à
+5\,\% en parallèle. Conséquence pratique : sur cette machine, un écart de moins
+de 10\,\% entre deux stratégies parallèles n'est pas une conclusion.
+
+\begin{retenir}
+Ce que je peux affirmer avec ces mesures : l'effet de chaque optimisation
+séquentielle, le croisement backtracking/Godfrey, le rôle de la granularité,
+la mauvaise répartition en blocs, le coût de coordination du compteur RMA.
+Ce que je ne peux pas affirmer : les performances à 192 ou 1536 cœurs, l'intérêt
+de l'hybride, l'effet du placement des threads. Ce sont les questions de la
+campagne ROMEO.
+\end{retenir}

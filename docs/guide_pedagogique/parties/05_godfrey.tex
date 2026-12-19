@@ -1,0 +1,84 @@
+\section{La méthode de Godfrey}
+
+\subsection{L'intuition}
+
+\begin{intuition}
+Au lieu de chercher les solutions, on fabrique un polynôme dont le
+développement contient un terme par façon de placer les valeurs ; on s'arrange
+pour que seuls les placements valides survivent quand on fait la somme sur
+toutes les valeurs $\pm1$ des variables. Les termes invalides s'annulent deux à
+deux, comme $+1$ et $-1$.
+\end{intuition}
+
+\subsection{Le mécanisme sur un exemple minuscule}
+
+Le seul fait mathématique utilisé : pour une variable $x\in\{-1,+1\}$,
+\[ \sum_{x=\pm1} x = (-1)+(+1) = 0, \qquad \sum_{x=\pm1} x^2 = 1+1 = 2. \]
+Une puissance impaire s'annule, une puissance paire vaut 2. Avec plusieurs
+variables, $\sum_x x_1^{e_1}x_2^{e_2}\cdots$ vaut $2^{\text{nombre de variables}}$
+si tous les exposants sont pairs, et 0 dès qu'un seul est impair.
+
+\subsection{Construction}
+
+Une variable $x_i$ par case ($i=1..2n$). Pour la valeur $k$ :
+$S_k=\sum_i x_i x_{i+k+1}$ ; chaque terme $x_ix_{i+k+1}$ représente « $k$ placé
+en $i$ ». Le produit $S_1 S_2\cdots S_n$ développé donne un terme par choix de
+positions pour toutes les valeurs. Dans ce terme, $x_j$ apparaît avec
+l'exposant $c_j$ = nombre de valeurs qui couvrent la case $j$. On multiplie
+par $x_1x_2\cdots x_{2n}$ : l'exposant devient $c_j+1$.
+
+Un terme survit à la somme si tous les $c_j+1$ sont pairs, donc tous les $c_j$
+impairs. Il y a $n$ valeurs qui couvrent chacune 2 cases : $\sum c_j = 2n$. Avec
+$2n$ cases et des $c_j$ impairs (donc $\ge1$), la seule possibilité est
+$c_j=1$ partout : chaque case est couverte une fois, c'est une suite de
+Langford. Chacune rapporte $2^{2n}$, d'où :
+\[ \sum_{x} \Bigl(\prod_i x_i\Bigr)\prod_k S_k(x) = 2^{2n}\times(\text{nombre de suites, miroirs compris}) = 2^{2n}\times 2\Lang{n}. \]
+
+\subsection{Le calcul en pratique}
+
+\begin{enumerate}
+  \item On fixe $x_1=+1$ : changer tous les signes ne change pas le terme
+    (nombre pair de facteurs), donc on calcule la moitié et le facteur 2
+    disparaît : $\Lang{n} = \text{somme} / 2^{2n}$.
+  \item Il reste $2^{2n-1}$ vecteurs. Pour $n=15$ : $2^{29}\approx 5{,}4\times10^8$.
+  \item \textbf{Code de Gray} : on énumère les vecteurs de façon à ne changer
+    qu'une coordonnée à chaque pas. Exemple sur 3 bits :
+    \code{000, 001, 011, 010, 110, 111, 101, 100}. Au pas $t$, le bit qui change
+    est le nombre de zéros à droite de $t$ : \code{countr\_zero(t)}.
+  \item Quand $x_j$ change de signe, seuls deux termes de chaque $S_k$ le
+    contiennent ($x_{j-k-1}x_j$ et $x_jx_{j+k+1}$). Mise à jour :
+    $S_k \mathrel{-}= 2x_j(x_{j-k-1}+x_{j+k+1})$ (avec l'ancienne valeur de $x_j$).
+    Coût : $n$ opérations au lieu de $n^2$.
+\end{enumerate}
+Coût total : $\Theta(n\cdot 2^{2n-1})$, soit environ $\times4$ par incrément de
+$n$. Le backtracking croît d'environ $\times8$ : Godfrey finit forcément par
+gagner. Mesuré : dès $n=15$ sur ma machine.
+
+\subsection{L'arithmétique 128 bits}
+
+Les produits $\prod S_k$ dépassent $2^{64}$, mais la somme finale tient sous
+$2^{127}$ jusqu'à $n=24$. Le calcul en entiers non signés est \emph{modulaire} :
+il est exact modulo $2^{128}$. Les débordements intermédiaires sont donc sans
+effet, tant que le résultat final est représentable : c'est le même principe
+qu'une addition d'heures sur un cadran.
+
+\subsection{Les optimisations et ce qu'elles m'ont appris}
+
+\begin{itemize}
+  \item \textbf{Produits groupés} : $|S_k|\le 2n-k-1$, donc on sait d'avance
+    combien de facteurs on peut multiplier en 64 bits sans débordement. Une ou
+    deux multiplications 128 bits au lieu de $n$. Gain : 17\,\%.
+  \item \textbf{Sans branchement} : tester « $S_k=0$ ? » pour sortir tôt
+    semblait malin, mais ce test est imprévisible, et chaque erreur de
+    prédiction coûte une quinzaine de cycles. Laisser le zéro se propager :
+    18\,\% de gain.
+  \item \textbf{Quatre accumulateurs} : idée classique pour casser une chaîne
+    de dépendances. Ici, c'était \emph{plus lent} : le compilateur faisait déjà
+    mieux. Leçon : on mesure avant de garder une optimisation.
+\end{itemize}
+
+\begin{retenir}
+Godfrey = régularité parfaite : chaque pas coûte la même chose. Pour
+paralléliser, on coupe l'intervalle $[0,2^{2n-1})$ en morceaux égaux, sans
+équilibrage dynamique. C'est l'opposé du backtracking.
+\end{retenir}

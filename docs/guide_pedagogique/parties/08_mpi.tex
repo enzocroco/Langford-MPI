@@ -1,0 +1,76 @@
+\section{MPI dans le projet}
+
+\subsection{Le modèle}
+
+\begin{intuition}
+On lance $P$ copies du même programme. Chacune connaît son numéro
+(\emph{rang}, de 0 à $P-1$) et le nombre total. Toutes exécutent le même code,
+mais font des choses différentes selon leur rang. Elles ne partagent rien : pour
+échanger, elles s'envoient des messages.
+\end{intuition}
+
+\begin{lstlisting}
+MPI_Init(&argc, &argv);
+MPI_Comm_rank(MPI_COMM_WORLD, &rank);   // qui suis-je ?
+MPI_Comm_size(MPI_COMM_WORLD, &size);   // combien sommes-nous ?
+...                                      // calcul selon le rang
+MPI_Reduce(&local, &total, 1, MPI_UINT64_T, MPI_SUM, 0, MPI_COMM_WORLD);
+MPI_Finalize();
+\end{lstlisting}
+
+\subsection{L'idée clé du projet : ne rien envoyer}
+
+Chaque processus calcule lui-même la liste complète des tâches. C'est
+redondant, mais c'est déterministe (même liste partout), rapide (quelques
+millisecondes) et cela évite d'envoyer des milliers de tâches sur le réseau.
+Ensuite, une tâche est désignée par son \emph{numéro} : pour distribuer le
+travail, il suffit de s'échanger des entiers.
+
+\subsection{Les quatre distributions}
+
+\begin{description}
+  \item[Blocs] Le rang $r$ prend les tâches $[rN/P, (r+1)N/P)$. Aucun message.
+    Mauvais équilibrage : les tâches voisines se ressemblent, un rang peut
+    hériter de toutes les grosses.
+  \item[Cyclique] Le rang $r$ prend $r, r+P, r+2P,\dots$ Aucun message, bien
+    meilleur équilibrage. C'est le meilleur des statiques.
+  \item[Maître-travailleur] Le rang 0 distribue : chaque travailleur envoie
+    une demande (\code{MPI\_Send}), le maître répond avec le numéro du prochain
+    paquet (\code{MPI\_Recv} sur \code{MPI\_ANY\_SOURCE} puis \code{MPI\_Send}),
+    $-1$ quand il n'y a plus rien. Équilibrage dynamique, mais le maître ne
+    calcule pas (1 cœur perdu sur $P$, soit 12,5\,\% sur 8 processus et 0,5\,\%
+    sur 192) et tous les messages passent par lui.
+  \item[Compteur RMA] Un entier vit dans la mémoire du rang 0, exposé par une
+    \emph{fenêtre} MPI-3. Chaque rang fait \code{MPI\_Fetch\_and\_op} : « lis
+    la valeur et ajoute $c$ », atomique. Le rang 0 n'a pas à répondre : la carte
+    réseau ou la mémoire partagée fait le travail. Tout le monde calcule,
+    équilibrage dynamique.
+\end{description}
+
+\begin{lstlisting}[caption={Le compteur partagé (\code{src/mpi/mpi\_common.hpp}).}]
+MPI_Win_allocate(size, sizeof(int64_t), MPI_INFO_NULL, comm, &base_, &win_);
+MPI_Win_lock_all(MPI_MODE_NOCHECK, win_);       // accès passif pour tous
+...
+int64_t fetch_add(int64_t inc) {
+    int64_t old;
+    MPI_Fetch_and_op(&inc, &old, MPI_INT64_T, /*rang*/ 0, /*déplacement*/ 0, MPI_SUM, win_);
+    MPI_Win_flush(0, win_);                     // l'opération est terminée au retour
+    return old;                                 // début de mon paquet
+}
+\end{lstlisting}
+
+\subsection{L'hybride}
+
+Un processus MPI par nœud (ou par processeur) et des threads OpenMP dedans.
+Pourquoi ? Moins de processus = moins de copies de la liste de tâches, moins de
+participants aux réductions, moins de clients sur le compteur. Variante RMA
+hybride : \emph{chaque thread} appelle \code{fetch\_add}, ce qui exige
+\code{MPI\_Init\_thread} avec \code{MPI\_THREAD\_MULTIPLE} (plusieurs threads
+peuvent appeler MPI en même temps).
+
+\subsection{Les entiers 128 bits}
+
+MPI n'a pas de type entier 128 bits. Pour Godfrey, chaque rang coupe sa somme
+en deux moitiés de 64 bits, le rang 0 les rassemble (\code{MPI\_Gather}) et
+recompose. Une réduction sur mesure (\code{MPI\_Op\_create}) aurait aussi
+fonctionné ; le \code{Gather} est plus simple pour $P$ petits entiers.

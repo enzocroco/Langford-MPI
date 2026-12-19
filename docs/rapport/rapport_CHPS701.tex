@@ -1,0 +1,67 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{../common/chps701}
+
+% Machine dont les figures et tableaux sont inclus (voir README).
+\newcommand{\figmachine}{local-darwin-arm64}
+\graphicspath{{../../figures/\figmachine/}}
+\newcommand{\tabdir}{../../figures/\figmachine/}
+\input{\tabdir values}
+
+\hypersetup{pdftitle={Problème de Langford et calcul haute performance},pdfsubject={CHPS-701}}
+
+\begin{document}
+
+% ---------------------------------------------------------------- Page de garde
+\begin{titlepage}
+  \centering
+  {\color{chpsNavy}\rule{\linewidth}{1.2pt}}\\[6pt]
+  {\large Université de Reims Champagne-Ardenne — Master CHPS}\\[2pt]
+  {\large Module CHPS-701}\\[2.2cm]
+  {\Huge\bfseries\color{chpsNavy} Le problème de Langford\\[6pt] et le calcul haute performance}\\[0.8cm]
+  {\Large Algorithmes séquentiels, parallélisation OpenMP, MPI et hybride}\\[2cm]
+  \begin{tikzpicture}[scale=0.9]
+    \foreach \v [count=\i] in {2,3,1,2,1,3} {
+      \node[draw=chpsNavy,minimum size=9mm,font=\Large\bfseries] (c\i) at (\i,0) {\v};
+    }
+    \draw[-, thick, chpsBlue]   (c3.north) to[bend left=60] (c5.north);
+    \draw[-, thick, chpsOrange] (c1.north) to[bend left=50] (c4.north);
+    \draw[-, thick, chpsGreen]  (c2.south) to[bend right=40] (c6.south);
+  \end{tikzpicture}\\[2.2cm]
+  {\Large Enzo Chevillot}\\[0.4cm]
+  {\large Rapport de projet — décembre 2026}\\[0.3cm]
+  \vfill
+  {\color{chpsNavy}\rule{\linewidth}{1.2pt}}
+\end{titlepage}
+
+% ---------------------------------------------------------------- Résumés
+\begin{abstract}
+\noindent\textbf{Résumé.}
+\input{sections/resume}
+\end{abstract}
+
+\tableofcontents
+\clearpage
+
+\input{sections/01_introduction}
+\input{sections/02_probleme}
+\input{sections/03_fondements}
+\input{sections/04_sequentiel}
+\input{sections/05_optimisations}
+\input{sections/06_parallelisation}
+\input{sections/07_romeo}
+\input{sections/08_protocole}
+\input{sections/09_resultats}
+\input{sections/10_limites}
+\input{sections/11_conclusion}
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{Références}
+\bibliographystyle{unsrtnat}
+\bibliography{../common/references}
+
+\clearpage
+\appendix
+\input{sections/annexes}
+
+\end{document}

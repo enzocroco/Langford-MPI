@@ -1,0 +1,142 @@
+% Charte graphique commune aux documents du projet CHPS-701 (rapport, guide,
+% préparation de l'oral). La présentation Beamer reprend les mêmes couleurs.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{chps701}[2026/12/19 Charte CHPS-701 Langford]
+
+% --- Langue et polices ------------------------------------------------------
+\RequirePackage[T1]{fontenc}
+\RequirePackage[utf8]{inputenc}
+\RequirePackage{lmodern}
+\RequirePackage[french]{babel}
+\RequirePackage[autostyle]{csquotes}
+\RequirePackage{microtype}
+
+% --- Mise en page -----------------------------------------------------------
+\RequirePackage[a4paper,margin=2.4cm,headheight=14pt]{geometry}
+\RequirePackage{fancyhdr}
+\RequirePackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\RequirePackage{booktabs}
+\RequirePackage{array}
+\RequirePackage{tabularx}
+\RequirePackage{graphicx}
+\RequirePackage{float}
+\RequirePackage{placeins}
+\RequirePackage[font=small,labelfont=bf,labelsep=period]{caption}
+
+% --- Mathématiques ----------------------------------------------------------
+\RequirePackage{amsmath,amssymb,amsthm}
+\RequirePackage[locale=FR]{siunitx}
+\numberwithin{equation}{section}
+\theoremstyle{plain}
+\newtheorem{proposition}{Proposition}[section]
+\theoremstyle{definition}
+\newtheorem{definition}{Définition}[section]
+
+% --- Couleurs (mêmes valeurs que les figures Matplotlib) ----------------------
+\RequirePackage[table]{xcolor}
+\definecolor{chpsBlue}{HTML}{257DE0}
+\definecolor{chpsOrange}{HTML}{F47230}
+\definecolor{chpsAqua}{HTML}{00B894}
+\definecolor{chpsYellow}{HTML}{F2A600}
+\definecolor{chpsMagenta}{HTML}{EE7FAC}
+\definecolor{chpsGreen}{HTML}{008A17}
+\definecolor{chpsViolet}{HTML}{6A4CE2}
+\definecolor{chpsRed}{HTML}{EC4647}
+\definecolor{chpsInk}{HTML}{191919}
+\definecolor{chpsInkSoft}{HTML}{666666}
+\definecolor{chpsNavy}{HTML}{1B3A5C}
+\definecolor{chpsCode}{HTML}{F5F7FA}
+
+% --- Schémas ----------------------------------------------------------------
+\RequirePackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,shapes.geometric,decorations.pathreplacing}
+
+% --- Algorithmes ------------------------------------------------------------
+\RequirePackage{algorithm}
+\RequirePackage[noend]{algpseudocode}
+\floatname{algorithm}{Algorithme}
+\renewcommand{\listalgorithmname}{Liste des algorithmes}
+\algrenewcommand\algorithmicrequire{\textbf{Entrée :}}
+\algrenewcommand\algorithmicensure{\textbf{Sortie :}}
+\algrenewcommand\algorithmicif{\textbf{si}}
+\algrenewcommand\algorithmicthen{\textbf{alors}}
+\algrenewcommand\algorithmicelse{\textbf{sinon}}
+\algrenewcommand\algorithmicfor{\textbf{pour}}
+\algrenewcommand\algorithmicforall{\textbf{pour tout}}
+\algrenewcommand\algorithmicdo{\textbf{faire}}
+\algrenewcommand\algorithmicwhile{\textbf{tant que}}
+\algrenewcommand\algorithmicreturn{\textbf{retourner}}
+\algrenewcommand\algorithmicfunction{\textbf{fonction}}
+
+% --- Code -------------------------------------------------------------------
+\RequirePackage{listings}
+\lstdefinestyle{chpscpp}{
+  language=C++,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{chpsNavy}\bfseries,
+  commentstyle=\color{chpsInkSoft}\itshape,
+  stringstyle=\color{chpsGreen},
+  numberstyle=\tiny\color{chpsInkSoft},
+  numbers=left, numbersep=6pt,
+  backgroundcolor=\color{chpsCode},
+  frame=single, rulecolor=\color{chpsCode}, framesep=3pt,
+  xleftmargin=1.6em, framexleftmargin=1.4em,
+  breaklines=true, columns=fullflexible, keepspaces=true,
+  showstringspaces=false, tabsize=4,
+  morekeywords={constexpr,noexcept,uint64_t,uint32_t,int64_t,nullptr,template,typename},
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1 {ê}{{\^e}}1 {ô}{{\^o}}1 {ç}{{\c{c}}}1 {œ}{{\oe}}1 {Œ}{{\OE}}1 {î}{{\^i}}1 {ï}{{\"i}}1 {û}{{\^u}}1 {ù}{{\`u}}1 {â}{{\^a}}1 {ë}{{\"e}}1 {É}{{\'E}}1 {À}{{\`A}}1 {×}{{$\times$}}1 {→}{{$\rightarrow$}}2 {≤}{{$\le$}}1 {≥}{{$\ge$}}1 {µ}{{$\mu$}}1
+           {É}{{\'E}}1 {î}{{\^i}}1 {ù}{{\`u}}1 {œ}{{\oe}}1 {×}{{$\times$}}1 {≤}{{$\le$}}1,
+}
+\lstdefinestyle{chpsbash}{
+  language=bash,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{chpsNavy}\bfseries,
+  commentstyle=\color{chpsInkSoft}\itshape,
+  backgroundcolor=\color{chpsCode},
+  frame=single, rulecolor=\color{chpsCode}, framesep=3pt,
+  breaklines=true, columns=fullflexible, keepspaces=true,
+  showstringspaces=false,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1 {ê}{{\^e}}1 {ô}{{\^o}}1 {ç}{{\c{c}}}1 {œ}{{\oe}}1 {Œ}{{\OE}}1 {î}{{\^i}}1 {ï}{{\"i}}1 {û}{{\^u}}1 {ù}{{\`u}}1 {â}{{\^a}}1 {ë}{{\"e}}1 {É}{{\'E}}1 {À}{{\`A}}1 {×}{{$\times$}}1 {→}{{$\rightarrow$}}2 {≤}{{$\le$}}1 {≥}{{$\ge$}}1 {µ}{{$\mu$}}1,
+}
+\lstset{style=chpscpp}
+\renewcommand{\lstlistingname}{Code}
+\renewcommand{\lstlistlistingname}{Liste des codes}
+
+% --- Encadrés ---------------------------------------------------------------
+\RequirePackage[most]{tcolorbox}
+\newtcolorbox{intuition}[1][]{enhanced,breakable,colback=chpsBlue!6,colframe=chpsBlue,
+  boxrule=0pt,leftrule=3pt,arc=0pt,fonttitle=\bfseries\color{chpsBlue},coltitle=chpsBlue,
+  colbacktitle=chpsBlue!6,title={Intuition#1},attach title to upper={\ :\ }}
+\newtcolorbox{retenir}[1][]{enhanced,breakable,colback=chpsGreen!6,colframe=chpsGreen,
+  boxrule=0pt,leftrule=3pt,arc=0pt,fonttitle=\bfseries,coltitle=chpsGreen,
+  colbacktitle=chpsGreen!6,title={À retenir#1},attach title to upper={\ :\ }}
+\newtcolorbox{attention}[1][]{enhanced,breakable,colback=chpsRed!6,colframe=chpsRed,
+  boxrule=0pt,leftrule=3pt,arc=0pt,fonttitle=\bfseries,coltitle=chpsRed,
+  colbacktitle=chpsRed!6,title={Attention#1},attach title to upper={\ :\ }}
+\newtcolorbox{question}[1]{enhanced,breakable,colback=chpsNavy!4,colframe=chpsNavy,
+  boxrule=0.4pt,arc=1pt,fonttitle=\bfseries,title={#1}}
+
+% --- Liens et références croisées --------------------------------------------
+\RequirePackage[hidelinks=false,colorlinks=true,linkcolor=chpsNavy,citecolor=chpsGreen,
+  urlcolor=chpsBlue,bookmarksnumbered=true,pdfcreator={LaTeX}]{hyperref}
+\RequirePackage[nameinlink,french]{cleveref}
+\crefname{algorithm}{algorithme}{algorithmes}
+\Crefname{algorithm}{Algorithme}{Algorithmes}
+\crefname{lstlisting}{code}{codes}
+\Crefname{lstlisting}{Code}{Codes}
+\RequirePackage[numbers,sort&compress]{natbib}
+
+% --- Raccourcis -------------------------------------------------------------
+\newcommand{\Lang}[1]{L(2,#1)}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\cpp}{C\texttt{++}}
+\newcommand{\mesure}[1]{\textcolor{chpsInkSoft}{\small[#1]}}
+
+% En-têtes
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.3pt}
+\fancyhead[L]{\small\color{chpsInkSoft}CHPS-701 — Problème de Langford}
+\fancyhead[R]{\small\color{chpsInkSoft}\nouppercase{\leftmark}}
+\fancyfoot[C]{\small\thepage}

@@ -1,0 +1,49 @@
+\section{Limites et perspectives}
+\label{sec-limites}
+
+\paragraph{Absence de mesures ROMEO.} C'est la principale limite de ce
+rapport. Les mesures locales valident la correction des programmes, la
+chaîne de mesure et les tendances qualitatives (rôle de la granularité,
+intérêt de l'équilibrage dynamique), mais elles portent sur 8 cœurs
+hétérogènes. Les questions propres au calcul haute performance restent à
+trancher sur ROMEO : comportement au-delà d'un nœud, coût réel des
+communications sur le réseau, effet des deux domaines NUMA, contention sur le
+compteur RMA avec \num{1536} clients.
+
+\paragraph{Plafond du backtracking.} Même parfaitement parallélisé, le
+backtracking coûte au moins $\Lang{n}$ opérations. À $n=24$, cela représente
+$4{,}7\times10^{16}$ feuilles ; en prolongeant le facteur 8 par incrément de
+$n$ mesuré jusqu'à $n=16$, il faudrait de l'ordre de trois semaines sur
+\num{1536} cœurs (extrapolation, non mesurée), contre une demi-heure estimée
+pour Godfrey. Le calcul des
+grands ordres passe nécessairement par une méthode algébrique, ce que
+confirment les travaux de référence~\cite{assarpour2015}.
+
+\paragraph{Améliorations possibles du backtracking.}
+\begin{itemize}
+  \item Élagage par cases mortes : détecter une case libre qu'aucune valeur
+    restante ne peut couvrir. Le test coûte $O(k)$ opérations par nœud, et il
+    faudrait mesurer s'il réduit assez l'arbre pour être rentable.
+  \item Équilibrage sans découpage préalable : vol de travail entre processus
+    MPI, pour ne plus dépendre du choix de la profondeur $d$.
+\end{itemize}
+
+\paragraph{Améliorations possibles de Godfrey.}
+\begin{itemize}
+  \item Exploiter la symétrie miroir $x_i\mapsto x_{2n+1-i}$, qui laisse le
+    terme sommé invariant : un gain proche de 2 est possible, à condition de
+    parcourir seulement un représentant de chaque paire, ce qui complique le
+    code de Gray.
+  \item Calculer modulo des nombres premiers de 64 bits puis reconstruire le
+    résultat par le théorème chinois : on éviterait l'arithmétique 128 bits et
+    l'on dépasserait la limite actuelle de $n=24$.
+  \item Le calcul est régulier et sans branchement : il se prête au GPU. Les
+    nœuds Grace Hopper de ROMEO en sont la suite naturelle ; ce projet s'est
+    volontairement limité au CPU.
+\end{itemize}
+
+\paragraph{Validité des mesures.} Les mesures sont répétées, mais
+toutes les répétitions d'une configuration ont lieu dans la même exécution,
+sur le même nœud. Une variabilité entre nœuds ou entre jours n'est donc pas
+capturée. Sur ROMEO, la répartition des jobs sur plusieurs nœuds et plusieurs
+jours permettrait de l'estimer.

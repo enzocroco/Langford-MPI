@@ -1,0 +1,58 @@
+\section{Protocole expérimental}
+\label{sec-protocole}
+
+\subsection{Machine des mesures présentées}
+
+ROMEO étant indisponible, les mesures de la \cref{sec-resultats} ont été
+faites sur le poste de développement :
+\begin{itemize}
+  \item processeur Apple M3 : 4 cœurs « performance » et 4 cœurs
+    « efficacité », \SI{8}{\giga\byte} de mémoire unifiée ;
+  \item macOS 27, clang 23 (Homebrew) avec \code{-O3 -mcpu=native}, libomp,
+    Open MPI 5.0 ;
+  \item étiquette \code{local-darwin-arm64} dans les fichiers de résultats.
+\end{itemize}
+
+\begin{attention}
+Les deux types de cœurs n'ont pas la même vitesse et macOS ne permet pas de
+fixer un thread sur un cœur. Avec 8 threads, l'accélération idéale n'est donc
+pas 8 mais environ $4 + 4\rho$, où $\rho<1$ est le rapport de vitesse entre un
+cœur efficacité et un cœur performance. Une stratégie statique, qui donne la même
+quantité de travail à chaque thread, est pénalisée par construction sur cette
+machine. Les conclusions sur les stratégies tiennent compte de ce biais ; les
+valeurs absolues d'accélération à 8 threads ne sont pas transposables à ROMEO.
+\end{attention}
+
+\subsection{Mesure du temps}
+
+Le temps mesuré est le temps écoulé (\code{steady\_clock},
+\code{omp\_get\_wtime} ou \code{MPI\_Wtime}) de l'appel complet du solveur :
+génération des tâches, calcul et réduction comprises, initialisation de MPI
+exclue. Les programmes MPI synchronisent les processus par
+\code{MPI\_Barrier} avant chaque répétition et le temps reporté est celui du
+rang 0 après la réduction. Les mesures de nœuds visités sont faites dans des
+exécutions séparées, le compteur ralentissant le noyau.
+
+\subsection{Répétitions et dispersion}
+
+Chaque configuration est exécutée 5 fois (3 fois pour les plus longues), dans
+le même processus. On rapporte la \emph{médiane}, moins sensible qu'une
+moyenne à une exécution perturbée, et l'écart interquartile en barre
+d'erreur. Le coefficient de variation $\mathrm{CV}=\sigma/\mu$ quantifie la
+dispersion. Sur les \valnConfigs{} configurations mesurées (\valnRuns{}
+exécutions), le CV médian vaut \valmedianCVlong{}\,\% pour les configurations
+de plus de \SI{50}{\milli\second} ; les configurations très courtes (moins
+d'une milliseconde) sont dominées par le bruit du système et ne servent qu'à
+la vérification. La \cref{fig-variability} montre la distribution des CV par
+type d'implémentation.
+
+\subsection{Traçabilité}
+
+Chaque campagne écrit un fichier CSV et un fichier \code{.meta} qui contient
+le commit Git, le compilateur, la version de MPI, les variables
+\code{OMP\_PLACES}/\code{OMP\_PROC\_BIND}, l'identifiant du job SLURM et
+la description du processeur. Toutes les lignes portent le compte obtenu et
+la valeur attendue ; le traitement s'arrête si une seule mesure est fausse.
+Les données brutes sont versionnées dans \code{results/raw/}, les figures et
+tableaux de ce rapport sont produits par script à partir d'elles
+(\cref{sec-reproduction}).
