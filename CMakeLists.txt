@@ -71,3 +71,45 @@ if(LANGFORD_OPENMP)
   add_test(NAME openmp COMMAND test_openmp)
   set_tests_properties(openmp PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=4")
 endif()
+
+# --- MPI and hybrid MPI + OpenMP -------------------------------------------
+if(LANGFORD_MPI)
+  find_package(MPI REQUIRED COMPONENTS CXX)
+  add_executable(langford_mpi src/mpi/main.cpp)
+  target_link_libraries(langford_mpi PRIVATE langford_core MPI::MPI_CXX langford_warnings)
+
+  if(LANGFORD_OPENMP)
+    add_executable(langford_hybrid src/hybrid/main.cpp)
+    target_include_directories(langford_hybrid PRIVATE src/mpi)
+    target_link_libraries(langford_hybrid PRIVATE langford_omp MPI::MPI_CXX langford_warnings)
+  endif()
+
+  # Each MPI test runs the solver on several orders; the driver exits with a
+  # non-zero status if a count differs from the reference value.
+  set(_mpi_run ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG})
+  foreach(np 1 3 4)
+    foreach(strategy block cyclic rma)
+      add_test(NAME mpi_${strategy}_np${np}
+               COMMAND ${_mpi_run} ${np} ${MPIEXEC_PREFLAGS} $<TARGET_FILE:langford_mpi>
+                       ${MPIEXEC_POSTFLAGS} --n 12 --algo v3 --strategy ${strategy} --depth 3 --chunk 2)
+    endforeach()
+    add_test(NAME mpi_godfrey_np${np}
+             COMMAND ${_mpi_run} ${np} ${MPIEXEC_PREFLAGS} $<TARGET_FILE:langford_mpi>
+                     ${MPIEXEC_POSTFLAGS} --n 12 --algo godfrey)
+  endforeach()
+  foreach(np 2 4)
+    add_test(NAME mpi_master_np${np}
+             COMMAND ${_mpi_run} ${np} ${MPIEXEC_PREFLAGS} $<TARGET_FILE:langford_mpi>
+                     ${MPIEXEC_POSTFLAGS} --n 12 --algo v3 --strategy master --depth 3 --chunk 3)
+  endforeach()
+  if(LANGFORD_OPENMP)
+    foreach(strategy static rma)
+      add_test(NAME hybrid_${strategy}_np2
+               COMMAND ${_mpi_run} 2 ${MPIEXEC_PREFLAGS} $<TARGET_FILE:langford_hybrid>
+                       ${MPIEXEC_POSTFLAGS} --n 12 --algo v3 --strategy ${strategy} --threads 2 --depth 3)
+    endforeach()
+    add_test(NAME hybrid_godfrey_np2
+             COMMAND ${_mpi_run} 2 ${MPIEXEC_PREFLAGS} $<TARGET_FILE:langford_hybrid>
+                     ${MPIEXEC_POSTFLAGS} --n 12 --algo godfrey --threads 2)
+  endif()
+endif()
