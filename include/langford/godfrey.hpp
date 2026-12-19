@@ -30,7 +30,11 @@ inline std::uint64_t godfrey_steps(int n) { return 1ULL << (2 * n - 1); }
 
 // Partial sum over Gray-code indices [begin, end). Independent ranges can be
 // evaluated in parallel and added.
+//   godfrey_partial      factors multiplied in 64-bit groups whose product
+//                        provably fits (|S_k| <= 2n-k-1), then 1-2 wide products
+//   godfrey_partial_ref  one 128-bit multiplication per factor (reference)
 Wide godfrey_partial(int n, std::uint64_t begin, std::uint64_t end);
+Wide godfrey_partial_ref(int n, std::uint64_t begin, std::uint64_t end);
 
 // Converts the full sum into L(2, n).
 inline Count godfrey_finish(int n, Wide sum) {

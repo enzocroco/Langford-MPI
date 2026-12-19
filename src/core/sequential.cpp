@@ -176,23 +176,30 @@ SolveResult solve_v4(int n, bool stats) {
     return stats ? run_v4<true>(n) : run_v4<false>(n);
 }
 
-SolveResult solve_godfrey(int n, bool stats) {
+namespace {
+template <Wide (*Partial)(int, std::uint64_t, std::uint64_t)>
+SolveResult run_godfrey(int n, bool stats) {
     check_order(n);
     if (n > 24) throw std::invalid_argument("godfrey: n > 24 overflows 128-bit sums");
     if (!exists(n)) return {0, 0};
-    const Count c = godfrey_finish(n, godfrey_partial(n, 0, godfrey_steps(n)));
+    const Count c = godfrey_finish(n, Partial(n, 0, godfrey_steps(n)));
     return {c, stats ? godfrey_steps(n) : 0};
 }
+}  // namespace
+
+SolveResult solve_godfrey_ref(int n, bool stats) { return run_godfrey<godfrey_partial_ref>(n, stats); }
+SolveResult solve_godfrey(int n, bool stats) { return run_godfrey<godfrey_partial>(n, stats); }
 
 const std::vector<std::string_view>& solver_names() {
-    static const std::vector<std::string_view> names{"v0", "v1", "v2", "v3", "v4", "godfrey"};
+    static const std::vector<std::string_view> names{"v0", "v1", "v2", "v3", "v4", "godfrey_ref", "godfrey"};
     return names;
 }
 
 Solver find_solver(std::string_view name) {
     static const std::pair<std::string_view, Solver> table[] = {
         {"v0", solve_v0}, {"v1", solve_v1}, {"v2", solve_v2},
-        {"v3", solve_v3}, {"v4", solve_v4}, {"godfrey", solve_godfrey},
+        {"v3", solve_v3}, {"v4", solve_v4}, {"godfrey_ref", solve_godfrey_ref},
+        {"godfrey", solve_godfrey},
     };
     for (const auto& [key, fn] : table)
         if (key == name) return fn;

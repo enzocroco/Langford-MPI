@@ -7,7 +7,8 @@
 //   v2  v1 with the mirror symmetry broken on value n
 //   v3  v2 with the board stored in a 64-bit mask (bitwise candidate search)
 //   v4  position-driven backtracking on a shifted mask (kernel.hpp)
-//   godfrey  algebraic counting, O(n 4^n), no enumeration
+//   godfrey_ref  algebraic counting, O(n 4^n), one 128-bit product per factor
+//   godfrey      same with 64-bit grouped products
 //
 // All solvers return the number of solutions with a sequence and its mirror
 // image counted once, and optionally the number of visited search nodes.
@@ -30,6 +31,7 @@ SolveResult solve_v1(int n, bool stats = false);
 SolveResult solve_v2(int n, bool stats = false);
 SolveResult solve_v3(int n, bool stats = false);
 SolveResult solve_v4(int n, bool stats = false);
+SolveResult solve_godfrey_ref(int n, bool stats = false);
 SolveResult solve_godfrey(int n, bool stats = false);
 
 using Solver = SolveResult (*)(int, bool);
