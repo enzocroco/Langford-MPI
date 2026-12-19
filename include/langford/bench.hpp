@@ -67,6 +67,7 @@ struct Record {
     std::uint64_t nodes = 0;
     std::uint64_t tasks = 0;
     double imbalance = 1.0;  // max worker busy time / mean worker busy time
+    bool check = true;       // false for partial runs (weak scaling): no reference
 };
 
 inline const char* csv_header() {
@@ -76,7 +77,7 @@ inline const char* csv_header() {
 
 // Prints the record; returns false if the count disagrees with the reference.
 inline bool print_record(const Record& r) {
-    const auto ref = reference_count(r.n);
+    const auto ref = r.check ? reference_count(r.n) : std::nullopt;
     const bool valid = !ref || *ref == r.count;
     std::printf("%s,%s,%s,%d,%d,%d,%d,%lld,%d,%.6f,%llu,%s,%d,%llu,%llu,%.4f\n", r.impl.c_str(),
                 r.algo.c_str(), r.strategy.c_str(), r.n, r.procs, r.threads, r.depth, r.chunk, r.rep,

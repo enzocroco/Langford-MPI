@@ -42,6 +42,7 @@ int main(int argc, char** argv) {
             r.threads = static_cast<int>(res.workers.size());
             r.depth = (algo == "godfrey") ? 0 : depth;
             r.chunk = (algo == "godfrey") ? static_cast<long long>(res.tasks) : chunk;
+            if (args.has("tag")) r.strategy += "@" + args.get("tag", "");
             r.rep = rep;
             r.time_s = t1 - t0;
             r.count = res.count;

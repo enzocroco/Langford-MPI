@@ -9,6 +9,9 @@
 //   master  rank 0 hands out chunks of indices on request (dedicated master)
 //   rma     chunks are taken from an atomic counter on rank 0 (MPI-3 RMA)
 // Godfrey: the Gray-code space is split into P equal blocks.
+//   --weak W  weak scaling: only the first W x P Gray-code steps are summed,
+//             so every rank does exactly W steps whatever P is (the partial
+//             sum is not a solution count and is not checked).
 
 #include <mpi.h>
 
@@ -108,7 +111,9 @@ int main(int argc, char** argv) {
         const int depth = static_cast<int>(args.get_int("depth", 4));
         const std::int64_t chunk = args.get_int("chunk", 1);
         const int reps = static_cast<int>(args.get_int("reps", 1));
+        const auto weak = static_cast<std::uint64_t>(args.get_int("weak", 0));
         if (algo != "v3" && algo != "godfrey") throw std::invalid_argument("--algo must be v3 or godfrey");
+        if (weak && algo != "godfrey") throw std::invalid_argument("--weak is only defined for godfrey");
         if (rank == 0 && args.has("header")) std::puts(csv_header());
 
         for (int rep = 0; rep < reps; ++rep) {
@@ -121,13 +126,16 @@ int main(int argc, char** argv) {
                 if (n > 24) throw std::invalid_argument("godfrey: n > 24 overflows 128-bit sums");
                 Wide part = 0;
                 if (exists(n)) {
-                    const auto [b, e] = block_range(godfrey_steps(n), size, rank);
+                    const std::uint64_t total_steps =
+                        weak ? std::min(godfrey_steps(n), weak * static_cast<std::uint64_t>(size))
+                             : godfrey_steps(n);
+                    const auto [b, e] = block_range(total_steps, size, rank);
                     const double s0 = MPI_Wtime();
                     part = godfrey_partial(n, b, e);
                     mine = WorkerStats{MPI_Wtime() - s0, 1};
                 }
                 const Wide total = mpi::reduce_wide(part, MPI_COMM_WORLD);
-                count = exists(n) ? godfrey_finish(n, total) : 0;
+                count = (exists(n) && !weak) ? godfrey_finish(n, total) : 0;
                 ntasks = static_cast<std::uint64_t>(size);
             } else {
                 const LocalResult local = backtrack(n, depth, strategy, chunk, rank, size, ntasks);
@@ -146,12 +154,14 @@ int main(int argc, char** argv) {
                 Record r;
                 r.impl = "mpi";
                 r.algo = algo;
-                r.strategy = algo == "godfrey" ? "block" : strategy;
+                r.strategy = algo == "godfrey" ? (weak ? "weak" : "block") : strategy;
                 r.n = n;
                 r.procs = size;
                 r.depth = algo == "godfrey" ? 0 : depth;
-                r.chunk = algo == "godfrey" ? 0 : chunk;
-                r.rep = rep;
+                r.chunk = algo == "godfrey" ? static_cast<long long>(weak) : chunk;
+                r.check = (weak == 0);
+                if (args.has("tag")) r.strategy += "@" + args.get("tag", "");
+            r.rep = rep;
                 r.time_s = t1 - t0;
                 r.count = count;
                 r.tasks = ntasks;

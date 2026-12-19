@@ -161,7 +161,8 @@ int main(int argc, char** argv) {
                 r.threads = static_cast<int>(local.threads.size());
                 r.depth = algo == "godfrey" ? 0 : depth;
                 r.chunk = algo == "godfrey" ? 0 : chunk;
-                r.rep = rep;
+                if (args.has("tag")) r.strategy += "@" + args.get("tag", "");
+            r.rep = rep;
                 r.time_s = t1 - t0;
                 r.count = count;
                 r.tasks = local.ntasks;
