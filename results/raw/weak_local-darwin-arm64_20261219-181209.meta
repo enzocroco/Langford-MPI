@@ -1,0 +1,18 @@
+campaign: weak
+machine: local-darwin-arm64
+date: 2026-12-19T18:12:09+01:00
+host: local-darwin-arm64
+git_commit: 02eec145da6d85aff5092d17d033e6bf6843f519
+git_dirty: 9
+compiler: /opt/homebrew/opt/llvm/bin/clang++
+compiler_version: Homebrew clang version 23.1.1
+mpi: mpirun (Open MPI) 5.0.11
+reps: 5
+omp_places: cores
+omp_proc_bind: close
+slurm_job: none nodes=none
+--- cpu ---
+Apple M3
+8
+4
+4
