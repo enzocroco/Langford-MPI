@@ -54,3 +54,20 @@ target_link_libraries(test_sequential PRIVATE langford_core)
 add_test(NAME sequential COMMAND test_sequential)
 add_test(NAME seq_cli_v4 COMMAND langford_seq --n 12 --algo v4)
 add_test(NAME seq_cli_godfrey COMMAND langford_seq --n 12 --algo godfrey)
+
+# --- OpenMP -----------------------------------------------------------------
+if(LANGFORD_OPENMP)
+  find_package(OpenMP REQUIRED COMPONENTS CXX)
+  add_library(langford_omp STATIC src/openmp/omp_solver.cpp)
+  target_link_libraries(langford_omp PUBLIC langford_core OpenMP::OpenMP_CXX PRIVATE langford_warnings)
+  target_compile_definitions(langford_omp PUBLIC LANGFORD_HAVE_OPENMP)
+
+  add_executable(langford_omp_bin src/openmp/main.cpp)
+  set_target_properties(langford_omp_bin PROPERTIES OUTPUT_NAME langford_omp)
+  target_link_libraries(langford_omp_bin PRIVATE langford_omp langford_warnings)
+
+  add_executable(test_openmp tests/test_openmp.cpp)
+  target_link_libraries(test_openmp PRIVATE langford_omp)
+  add_test(NAME openmp COMMAND test_openmp)
+  set_tests_properties(openmp PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=4")
+endif()
